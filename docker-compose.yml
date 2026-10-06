@@ -1,0 +1,14 @@
+services:
+  web:
+    image: ghcr.io/marian1310/wakelab:latest
+    container_name: wakelab
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: America/Argentina/Buenos_Aires
+      WEB_PORT: ${WEB_PORT:-8472}
+      WAKELAB_SECRET: ${WAKELAB_SECRET}
+      WAKELAB_DB_PATH: /var/www/data/wakelab.db
+    volumes:
+      - /mnt/appdata/WakeLab/ssh:/var/www/.ssh
+      - /mnt/appdata/WakeLab/data:/var/www/data
