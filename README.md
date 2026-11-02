@@ -4,7 +4,7 @@
   <p><strong>Dashboard para homelab</strong> — monitoreo, Wake-on-LAN y control de servidores desde una sola interfaz.</p>
 
   ![Docker](https://img.shields.io/badge/docker-ghcr.io-blue?logo=docker)
-  ![PHP](https://img.shields.io/badge/php-8.2-777bb4?logo=php)
+  ![PHP](https://img.shields.io/badge/php-8.3-777bb4?logo=php)
   ![SQLite](https://img.shields.io/badge/sqlite-3-003b57?logo=sqlite)
   ![License](https://img.shields.io/badge/license-AGPL--3.0-green)
 </div>
@@ -14,6 +14,36 @@
 WakeLab es un panel de control para tu homelab: una sola interfaz desde donde ver el estado de todos tus servidores y VMs en tiempo real, prenderlos y apagarlos remotamente (manual o programado), y enterarte apenas algo cambia. Se encarga de los detalles molestos por vos — no apaga un servidor si alguien lo está usando, lo despierta solo con que accedas a un servicio suyo, y lo vuelve a prender si se cortó la luz. Pensado para Proxmox, TrueNAS, OMV, Linux y Windows, auto-hosteado por completo en tu propia red: sin nube, sin servicios de terceros, un solo container con todo guardado en un archivo SQLite.
 
 > **Estado del proyecto:** uso personal, probado en mi propio homelab. Funciona bien en mi uso diario, pero es un proyecto de una sola persona — puede haber bugs o casos que no cubrí. Si encontrás algo raro, abrí un issue.
+
+## Capturas
+
+<p align="center">
+  <a href="docs/screenshots/1.png"><img src="docs/screenshots/1.png" width="95%" alt="Dashboard principal"></a>
+</p>
+<p align="center"><em>Dashboard — estado de todos los servidores en tiempo real, modo oscuro</em></p>
+
+<table align="center">
+  <tr>
+    <td width="50%">
+      <a href="docs/screenshots/2.png"><img src="docs/screenshots/2.png" width="100%" alt="Dashboard, modo claro"></a>
+      <p align="center"><em>Modo claro</em></p>
+    </td>
+    <td width="50%">
+      <a href="docs/screenshots/3.png"><img src="docs/screenshots/3.png" width="100%" alt="Detalle de un servidor Proxmox"></a>
+      <p align="center"><em>Detalle de host — VMs/LXCs, schedules, shutdown guard</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="docs/screenshots/4.png"><img src="docs/screenshots/4.png" width="100%" alt="Programación de encendido y apagado"></a>
+      <p align="center"><em>Programar encendido / apagado por horario</em></p>
+    </td>
+    <td width="50%">
+      <a href="docs/screenshots/5.png"><img src="docs/screenshots/5.png" width="100%" alt="Configuración de notificaciones"></a>
+      <p align="center"><em>Notificaciones — qué avisar y por qué canal</em></p>
+    </td>
+  </tr>
+</table>
 
 ## Características
 

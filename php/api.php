@@ -48,7 +48,10 @@ if (in_array($action, INTERNAL_ACTIONS, true)) {
         exit;
     }
 } elseif (in_array($action, WAKE_PROXY_ACTIONS, true)) {
-    // Require the same shared secret wake-proxy.php enforces — header or ?wpt=.
+    // Two legitimate callers here: the public wake-proxy.php splash page
+    // (no session — authenticates via the shared wake_proxy_secret token)
+    // and the logged-in dashboard itself, which polls this same action to
+    // show each proxy's live status in the admin UI. Accept either.
     $wpSecretRow = $pdo->prepare("SELECT `value` FROM settings WHERE `key`='wake_proxy_secret' LIMIT 1");
     $wpSecretRow->execute();
     $wpSecret   = (string)($wpSecretRow->fetchColumn() ?: '');
@@ -57,7 +60,8 @@ if (in_array($action, INTERNAL_ACTIONS, true)) {
                ?? $_GET['wpt']
                ?? ($data['wpt'] ?? '')
                ?? '';
-    if ($wpSecret === '' || !hash_equals($wpSecret, (string)$wpReceived)) {
+    $wpTokenOk = $wpSecret !== '' && hash_equals($wpSecret, (string)$wpReceived);
+    if (!$wpTokenOk && !($sessionAuthed = tryRestoreSession())) {
         http_response_code(401);
         echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
         exit;

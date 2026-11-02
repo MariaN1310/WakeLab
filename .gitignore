@@ -3,6 +3,7 @@
 php/config.local.php
 /tmp/homelab_status_cache.json
 docs/*
+!docs/screenshots/
 ISSUES.md
 .claude/
 .dockerignore
