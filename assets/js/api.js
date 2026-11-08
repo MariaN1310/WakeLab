@@ -686,6 +686,13 @@ function wpUpdate(data)    { return apiWakeProxy({action:'update_wake_proxy',  .
 function wpDelete(id)      { return apiWakeProxy({action:'delete_wake_proxy',  id}); }
 function wpList()          { return fetch('php/api.php?action=get_wake_proxies').then(r=>r.json()); }
 
+// ── WAKE-ON-SMB API ──────────────────────────────────────────
+
+function smbAdd(data)    { return apiWakeProxy({action:'add_smb_share',    ...data}); }
+function smbUpdate(data) { return apiWakeProxy({action:'update_smb_share', ...data}); }
+function smbDelete(id)   { return apiWakeProxy({action:'delete_smb_share', id}); }
+function smbList()       { return fetch('php/api.php?action=get_smb_shares').then(r=>r.json()); }
+
 function wpGetGuests(serverId) {
     return fetch(`php/api.php?action=get_pve_guests&server_id=${serverId}`).then(r => r.json());
 }

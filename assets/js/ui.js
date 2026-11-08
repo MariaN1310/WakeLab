@@ -1825,6 +1825,147 @@ function reloadWpTable() {
     });
 }
 
+let _smbDT = null;
+function initSmbDT() {
+    if (_smbDT) { _smbDT.destroy(); _smbDT = null; }
+    if (!document.getElementById('smb-table')) return;
+    _smbDT = $('#smb-table').DataTable({
+        language: Object.assign({}, _DT_SHARED_LANG, {
+            searchPlaceholder: 'Search share...',
+            emptyTable:        'No shares configured. Use "+ add share" to create one.',
+        }),
+        pageLength: 10,
+        order:      [[0, 'asc']],
+        autoWidth:  false,
+        columnDefs: [
+            { orderable: false, searchable: false, targets: [2, 4, 5] },
+        ],
+    });
+}
+
+function openSmbModal(share) {
+    const isEdit = share && share.id;
+    document.getElementById('smb-modal-title').textContent = isEdit ? 'Edit SMB share' : 'Add SMB share';
+    const iconEl = document.getElementById('smb-modal-icon');
+    const wrapEl = document.getElementById('smb-modal-icon-wrap');
+    if (iconEl) iconEl.className = isEdit ? 'bi bi-pencil-fill' : 'bi bi-folder-symlink-fill';
+    if (wrapEl) wrapEl.className = isEdit ? 'fmodal-icon-wrap fmodal-icon-blue' : 'fmodal-icon-wrap fmodal-icon-green';
+
+    document.getElementById('smb-id').value   = isEdit ? share.id : '';
+    document.getElementById('smb-server').value   = share?.server_id || '';
+    document.getElementById('smb-name').value     = share?.share_name || '';
+    document.getElementById('smb-os-windows').checked = share ? !!parseInt(share.os_windows) : true;
+    document.getElementById('smb-os-mac').checked     = share ? !!parseInt(share.os_mac)     : false;
+    document.getElementById('smb-os-linux').checked   = share ? !!parseInt(share.os_linux)   : false;
+    document.getElementById('smb-timeout').value  = share?.boot_timeout_sec || 1200;
+    document.getElementById('smb-enabled').checked = share ? !!parseInt(share.enabled) : true;
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('smbModal')).show();
+}
+
+function closeSmbModal() {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('smbModal')).hide();
+}
+
+document.getElementById('smbModal').addEventListener('hidden.bs.modal', () => {
+    document.getElementById('smb-form').reset();
+    document.getElementById('smb-id').value = '';
+    document.getElementById('smb-os-windows').checked = true;
+    document.getElementById('smb-os-mac').checked = false;
+    document.getElementById('smb-os-linux').checked = false;
+    document.getElementById('smb-timeout').value = 1200;
+    document.getElementById('smb-enabled').checked = true;
+});
+
+function saveSmbShare(e) {
+    e.preventDefault();
+    const id = document.getElementById('smb-id').value;
+    const payload = {
+        server_id:        parseInt(document.getElementById('smb-server').value),
+        share_name:       document.getElementById('smb-name').value.trim(),
+        os_windows:       document.getElementById('smb-os-windows').checked ? 1 : 0,
+        os_mac:           document.getElementById('smb-os-mac').checked     ? 1 : 0,
+        os_linux:         document.getElementById('smb-os-linux').checked   ? 1 : 0,
+        boot_timeout_sec: parseInt(document.getElementById('smb-timeout').value),
+        enabled:          document.getElementById('smb-enabled').checked ? 1 : 0,
+    };
+
+    if (!payload.server_id)  { showToast('Please select a server', 'err'); return; }
+    if (!payload.share_name) { showToast('Share name is required', 'err'); return; }
+    if (!payload.os_windows && !payload.os_mac && !payload.os_linux) {
+        showToast('Select at least one launcher', 'err'); return;
+    }
+
+    const fn = id ? smbUpdate({...payload, id: parseInt(id)}) : smbAdd(payload);
+    fn.then(d => {
+        if (d.status === 'success') {
+            showToast(id ? 'Share updated' : 'Share created', 'ok');
+            closeSmbModal();
+            reloadSmbTable();
+        } else {
+            showToast('Error: ' + (d.message || 'unknown'), 'err');
+        }
+    }).catch(() => showToast('Network error', 'err'));
+}
+
+function toggleSmbShare(id, enabled) {
+    const share = (window.SMB_DATA || []).find(s => parseInt(s.id) === id);
+    if (!share) return;
+    smbUpdate({...share, id, enabled: enabled ? 1 : 0}).then(d => {
+        if (d.status !== 'success') showToast('Error: ' + d.message, 'err');
+    }).catch(() => showToast('Network error', 'err'));
+}
+
+function confirmDeleteSmbShare(id, name) {
+    if (!confirm(`Delete share "${name}"?`)) return;
+    smbDelete(id).then(d => {
+        if (d.status === 'success') {
+            showToast('Share deleted', 'ok');
+            reloadSmbTable();
+        } else {
+            showToast('Error: ' + d.message, 'err');
+        }
+    }).catch(() => showToast('Network error', 'err'));
+}
+
+function reloadSmbTable() {
+    smbList().then(d => {
+        if (d.status !== 'success') return;
+        window.SMB_DATA = d.data;
+        if (_smbDT) { _smbDT.destroy(); _smbDT = null; }
+        const tbody = document.getElementById('smb-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = d.data.map(sh => {
+            const launchers = [
+                parseInt(sh.os_windows) ? '<i class="bi bi-microsoft me-2" title="Windows (.bat)"></i>' : '',
+                parseInt(sh.os_mac)     ? '<i class="bi bi-apple me-2" title="macOS (.command)"></i>'   : '',
+                parseInt(sh.os_linux)   ? '<i class="bi bi-ubuntu me-2" title="Linux (.sh)"></i>'        : '',
+            ].join('');
+            const srvCell = sh.server_id
+                ? `<a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-${sh.server_id}'),'htab-srv-${sh.server_id}')" style="color:var(--blue)">${escHtml(sh.srv_hostname)}</a>`
+                : escHtml(sh.srv_hostname || '—');
+            return `<tr id="smb-row-${sh.id}">
+                <td class="fw-medium" style="font-family:monospace">\\\\&lt;ip&gt;\\${escHtml(sh.share_name)}</td>
+                <td>${srvCell}</td>
+                <td>${launchers}</td>
+                <td>${parseInt(sh.boot_timeout_sec)}s</td>
+                <td><div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch"
+                        ${parseInt(sh.enabled) ? 'checked' : ''}
+                        onchange="toggleSmbShare(${sh.id}, this.checked)">
+                </div></td>
+                <td>
+                    <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit share"
+                        onclick='openSmbModal(${escAttr(JSON.stringify(sh))})'><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete share"
+                        onclick="confirmDeleteSmbShare(${sh.id}, '${escAttr(sh.share_name)}')"><i class="bi bi-trash"></i></button>
+                </td>
+            </tr>`;
+        }).join('');
+        initSmbDT();
+    });
+}
+
 function pollWpStatus() {
     const badges = document.querySelectorAll('[id^="wp-status-"]');
     if (!badges.length) return;

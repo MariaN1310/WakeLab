@@ -154,6 +154,17 @@ function logEv(PDO $pdo, ?int $srvId, string $level, string $msg): void {
 	} catch (Throwable $e) { /* silent — do not break flow */ }
 }
 
+// Regenera smb.conf + los archivos de cada share de Wake-on-SMB tras un
+// alta/baja/edición. Best-effort: nunca rompe la respuesta de la API si
+// Samba no está disponible (ej. imagen vieja sin este feature todavía).
+function syncSmbShares(): void {
+	@shell_exec('/usr/local/bin/wakelab-runner.sh /var/www/html/php/smb-sync.php 2>&1');
+}
+
+// Tipos de servidor habilitados para Wake-on-SMB — Proxmox/PBS quedan afuera
+// (no tiene sentido "despertar" un hypervisor completo por entrar a un share).
+const SMB_ELIGIBLE_SERVER_TYPES = ['truenas', 'omv', 'linux', 'windows', 'generic'];
+
 function getToken(PDO $pdo, int $srvId): ?array {
 	$s = $pdo->prepare("SELECT * FROM api_tokens WHERE server_id=?");
 	$s->execute([$srvId]);
@@ -610,6 +621,16 @@ case 'get_status':
 			'proxmox_server_id'     => $srv['proxmox_server_id']    ? intval($srv['proxmox_server_id'])    : null,
 			'depends_on_server_id'  => $srv['depends_on_server_id'] ? intval($srv['depends_on_server_id']) : null,
 		];
+
+		// Cachear disco real para Wake-on-SMB (dfree command sirve esto mientras el server duerme)
+		if ($status === 'online' && isset($stats['disk_total']) && $stats['disk_total'] > 0) {
+			try {
+				$pdo->prepare(
+					"UPDATE smb_shares SET disk_total_bytes=?, disk_used_bytes=?, disk_updated_at=datetime('now')
+					 WHERE server_id=?"
+				)->execute([(int)$stats['disk_total'], (int)($stats['disk'] ?? 0), $srvId]);
+			} catch (Throwable) {}
+		}
 	}
 
 	// Batch UPDATE last_seen para todos los servidores online (1 query en vez de N)
@@ -3656,6 +3677,105 @@ case 'delete_wake_proxy':
 	break;
 
 // ─────────────────────────────────────────────────────────────
+// WAKE-ON-SMB
+// ─────────────────────────────────────────────────────────────
+case 'get_smb_shares':
+	$rows = $pdo->query(
+		"SELECT ss.*, s.hostname AS srv_hostname, s.ip AS srv_ip, s.hypervisor_type AS srv_type
+		 FROM smb_shares ss
+		 JOIN servers s ON s.id = ss.server_id
+		 ORDER BY ss.id"
+	)->fetchAll();
+	echo ok($rows);
+	break;
+
+// ─────────────────────────────────────────────────────────────
+case 'add_smb_share':
+	$srvId  = intval($data['server_id'] ?? 0);
+	$name   = trim($data['share_name']  ?? '');
+	if (!$srvId || !$name) { echo err('Required fields: server_id, share_name'); break; }
+	if (!preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $name)) {
+		echo err('El nombre del share solo puede tener letras, números, puntos, guiones y guión bajo'); break;
+	}
+	$srvRow = $pdo->prepare("SELECT hypervisor_type FROM servers WHERE id=?");
+	$srvRow->execute([$srvId]);
+	$srvType = $srvRow->fetchColumn();
+	if (!$srvType) { echo err('Server not found'); break; }
+	if (!in_array($srvType, SMB_ELIGIBLE_SERVER_TYPES, true)) {
+		echo err('Wake-on-SMB no está disponible para este tipo de servidor'); break;
+	}
+	try {
+		$pdo->prepare(
+			"INSERT INTO smb_shares
+			 (server_id, share_name, enabled, os_windows, os_mac, os_linux, boot_timeout_sec)
+			 VALUES (?,?,?,?,?,?,?)"
+		)->execute([
+			$srvId, $name,
+			isset($data['enabled']) ? intval($data['enabled']) : 1,
+			isset($data['os_windows']) ? intval($data['os_windows']) : 1,
+			isset($data['os_mac'])     ? intval($data['os_mac'])     : 0,
+			isset($data['os_linux'])   ? intval($data['os_linux'])   : 0,
+			max(60, intval($data['boot_timeout_sec'] ?? 1200)),
+		]);
+	} catch (Throwable $e) {
+		echo err(str_contains($e->getMessage(), 'UNIQUE') ? 'Ya existe un share con ese nombre' : 'Error creando el share');
+		break;
+	}
+	$newId = (int)$pdo->lastInsertId();
+	syncSmbShares();
+	logEv($pdo, $srvId, 'info', "Wake-on-SMB: share '$name' creado");
+	echo ok(['id' => $newId], 'Share creado');
+	break;
+
+// ─────────────────────────────────────────────────────────────
+case 'update_smb_share':
+	$id   = intval($data['id'] ?? 0);
+	$name = trim($data['share_name'] ?? '');
+	if (!$id || !$name) { echo err('Required fields: id, share_name'); break; }
+	if (!preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $name)) {
+		echo err('El nombre del share solo puede tener letras, números, puntos, guiones y guión bajo'); break;
+	}
+	$cur = $pdo->prepare("SELECT server_id FROM smb_shares WHERE id=?");
+	$cur->execute([$id]);
+	$srvId = $cur->fetchColumn();
+	if (!$srvId) { echo err('Share not found'); break; }
+	try {
+		$pdo->prepare(
+			"UPDATE smb_shares SET
+			 share_name=?, enabled=?, os_windows=?, os_mac=?, os_linux=?, boot_timeout_sec=?
+			 WHERE id=?"
+		)->execute([
+			$name,
+			isset($data['enabled']) ? intval($data['enabled']) : 1,
+			isset($data['os_windows']) ? intval($data['os_windows']) : 1,
+			isset($data['os_mac'])     ? intval($data['os_mac'])     : 0,
+			isset($data['os_linux'])   ? intval($data['os_linux'])   : 0,
+			max(60, intval($data['boot_timeout_sec'] ?? 1200)),
+			$id,
+		]);
+	} catch (Throwable $e) {
+		echo err(str_contains($e->getMessage(), 'UNIQUE') ? 'Ya existe un share con ese nombre' : 'Error actualizando el share');
+		break;
+	}
+	syncSmbShares();
+	logEv($pdo, (int)$srvId, 'info', "Wake-on-SMB: share '$name' actualizado");
+	echo ok(null, 'Share actualizado');
+	break;
+
+// ─────────────────────────────────────────────────────────────
+case 'delete_smb_share':
+	$id = intval($data['id'] ?? 0);
+	if (!$id) { echo err('Invalid ID'); break; }
+	$row = $pdo->prepare("SELECT server_id, share_name FROM smb_shares WHERE id=?");
+	$row->execute([$id]);
+	$share = $row->fetch();
+	$pdo->prepare("DELETE FROM smb_shares WHERE id=?")->execute([$id]);
+	syncSmbShares();
+	logEv($pdo, $share['server_id'] ?? null, 'warn', "Wake-on-SMB: share '" . ($share['share_name'] ?? $id) . "' eliminado");
+	echo ok(null, 'Share eliminado');
+	break;
+
+// ─────────────────────────────────────────────────────────────
 // WAKE PROXY — STATUS (splash page polling)
 // ─────────────────────────────────────────────────────────────
 case 'wake_proxy_status':
@@ -3925,6 +4045,7 @@ case 'export_config': {
 	$schedules  = $pdo->query("SELECT * FROM schedules ORDER BY server_id")->fetchAll();
 	$idleConfig = $pdo->query("SELECT * FROM idle_config ORDER BY server_id")->fetchAll();
 	$wakeProxy  = $pdo->query("SELECT * FROM wake_proxies ORDER BY id")->fetchAll();
+	$smbShares  = $pdo->query("SELECT * FROM smb_shares ORDER BY id")->fetchAll();
 	$guestMeta  = $pdo->query("SELECT * FROM guest_meta ORDER BY server_id, vmid")->fetchAll();
 	$apiTokens  = $pdo->query("SELECT * FROM api_tokens ORDER BY server_id")->fetchAll();
 
@@ -3958,6 +4079,7 @@ case 'export_config': {
 			'schedules'  => $schedules,
 			'idle_config'=> $idleConfig,
 			'wake_proxy' => $wakeProxy,
+			'smb_shares' => $smbShares,
 			'guest_meta' => $guestMeta,
 			'api_tokens' => $apiTokens,
 			'settings'   => $settings,
@@ -4046,6 +4168,16 @@ case 'import_config': {
 			foreach ($importData['wake_proxy'] as $r) {
 				$ins->execute([$r['id'],$r['name'] ?? '',$r['domain'] ?? '',$r['server_id'],$r['guest_vmid'] ?? null,$r['guest_vmtype'] ?? null,$r['docker_container'] ?? null,$r['dest_ip'] ?? '',$r['dest_port'] ?? 80,$r['dest_protocol'] ?? 'http',$r['boot_timeout_sec'] ?? 240,$r['active'] ?? 1]);
 			}
+		}
+
+		// SMB shares (Wake-on-SMB)
+		if (!empty($importData['smb_shares'])) {
+			$pdo->exec("DELETE FROM smb_shares");
+			$ins = $pdo->prepare("INSERT INTO smb_shares (id,server_id,share_name,enabled,os_windows,os_mac,os_linux,boot_timeout_sec,disk_total_bytes,disk_used_bytes,disk_updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
+			foreach ($importData['smb_shares'] as $r) {
+				$ins->execute([$r['id'],$r['server_id'],$r['share_name'],$r['enabled'] ?? 1,$r['os_windows'] ?? 1,$r['os_mac'] ?? 0,$r['os_linux'] ?? 0,$r['boot_timeout_sec'] ?? 1200,$r['disk_total_bytes'] ?? null,$r['disk_used_bytes'] ?? null,$r['disk_updated_at'] ?? null]);
+			}
+			syncSmbShares();
 		}
 
 		// Guest meta

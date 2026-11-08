@@ -37,6 +37,16 @@ try {
 } catch (Throwable $e) { $wake_proxies = []; }
 
 try {
+    $smb_shares = $pdo->query(
+        "SELECT ss.*, s.hostname AS srv_hostname, s.ip AS srv_ip
+         FROM smb_shares ss JOIN servers s ON s.id=ss.server_id ORDER BY ss.share_name"
+    )->fetchAll();
+} catch (Throwable $e) { $smb_shares = []; }
+
+// Tipos de servidor elegibles para Wake-on-SMB — Proxmox/PBS no aplican
+const SMB_ELIGIBLE_TYPES = ['truenas', 'omv', 'linux', 'windows', 'generic'];
+
+try {
     $tn_ssh = [];
     $rows = $pdo->query("SELECT `key`,`value` FROM settings WHERE `key` LIKE 'srv_%_ssh_%'")->fetchAll();
     foreach ($rows as $r) {
@@ -323,6 +333,11 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <span id="sb-wp-alert" class="tab-alert-badge" style="display:none;margin-left:auto"></span>
                 </button>
 
+                <button class="sidebar-item" id="sb-smb"
+                        type="button" onclick="sidebarNav(this,'htab-smb')" title="Wake-on-SMB">
+                    <i class="bi bi-folder-symlink-fill"></i><span class="sb-text"> Wake-on-SMB</span>
+                </button>
+
                 <div class="sidebar-divider"></div>
                 <div class="sidebar-group-label">Hosts</div>
 
@@ -378,6 +393,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
             <?php endforeach; ?>
             <li class="nav-item"><button class="nav-link" id="htab-hosts-db"   data-bs-toggle="tab" data-bs-target="#tab-hosts-db"   type="button"></button></li>
             <li class="nav-item"><button class="nav-link" id="htab-wake-proxy" data-bs-toggle="tab" data-bs-target="#tab-wake-proxy" type="button"></button></li>
+            <li class="nav-item"><button class="nav-link" id="htab-smb"        data-bs-toggle="tab" data-bs-target="#tab-smb"        type="button"></button></li>
             <li class="nav-item"><button class="nav-link" id="htab-logs"       data-bs-toggle="tab" data-bs-target="#tab-logs"       type="button"></button></li>
             <li class="nav-item"><button class="nav-link" id="htab-push" data-bs-toggle="tab" data-bs-target="#tab-push" type="button"></button></li>
         </ul>
@@ -2292,6 +2308,179 @@ location /_wl/ {
                         <div class="modal-actions">
                             <button type="submit" class="btn btn-outline-success">Save</button>
                             <button type="button" class="btn btn-outline-secondary" onclick="closeWakeProxyModal()">Cancel</button>
+                        </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══ WAKE-ON-SMB ═══════════════════════════════════════════════ -->
+        <div class="tab-pane fade" id="tab-smb" role="tabpanel">
+
+            <!-- Header -->
+            <div class="wp-hdr mt-3 mb-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="wp-hdr-icon"><i class="bi bi-folder-symlink-fill"></i></div>
+                    <div>
+                        <div class="wp-hdr-title">Wake-on-SMB</div>
+                        <div class="wp-hdr-sub">Wake a server by opening its SMB share — LAN only</div>
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-success btn-sm" onclick="openSmbModal()">
+                        <i class="bi bi-plus-lg me-1"></i>add share
+                    </button>
+                </div>
+            </div>
+
+            <?php if (empty($smb_shares)): ?>
+            <!-- Empty state -->
+            <div class="ob-empty-wrap" style="max-width:560px;margin:40px auto;text-align:center">
+                <div class="ob-icon-wrap" style="width:64px;height:64px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:28px">
+                    <i class="bi bi-folder-symlink-fill" style="color:var(--blue)"></i>
+                </div>
+                <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px">Wake a server from its share</div>
+                <div style="font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:28px">
+                    WakeLab creates a guest, no-login SMB share with the same name as the real one. Opening it wakes the server and gives you a launcher that opens the real share the moment it responds.
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px;text-align:left">
+                    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-diagram-3 me-1"></i>How it works</div>
+                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Map <code>\\&lt;WakeLab IP&gt;\&lt;share&gt;</code>. Opening it sends WoL and gives you a launcher (.bat/.command/.sh) that opens the real share as soon as the server boots.</div>
+                    </div>
+                    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-shield-lock me-1"></i>LAN only</div>
+                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Port 445 must never be exposed to the internet. This feature is not meant to go through NPM/reverse proxy like Wake Proxy does.</div>
+                    </div>
+                </div>
+
+                <button class="btn btn-success" onclick="openSmbModal()">
+                    <i class="bi bi-plus-lg me-1"></i>Add first share
+                </button>
+            </div>
+            <?php else: ?>
+
+            <div class="card mb-3">
+                <div class="card-body p-3">
+                    <table class="table wl-table table-hover mb-0 w-100" id="smb-table">
+                        <thead><tr>
+                            <th>share</th><th>server</th><th>launchers</th><th>boot timeout</th><th>enabled</th><th></th>
+                        </tr></thead>
+                        <tbody id="smb-tbody">
+                        <?php foreach ($smb_shares as $sh): ?>
+                        <tr id="smb-row-<?= $sh['id'] ?>">
+                            <td class="fw-medium" style="font-family:monospace">\\&lt;ip&gt;\<?= htmlspecialchars($sh['share_name']) ?></td>
+                            <td><a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-<?= $sh['server_id'] ?>'),'htab-srv-<?= $sh['server_id'] ?>')" style="color:var(--blue)"><?= htmlspecialchars($sh['srv_hostname']) ?></a></td>
+                            <td>
+                                <?php if ($sh['os_windows']): ?><i class="bi bi-microsoft me-2" title="Windows (.bat)"></i><?php endif; ?>
+                                <?php if ($sh['os_mac']):     ?><i class="bi bi-apple me-2" title="macOS (.command)"></i><?php endif; ?>
+                                <?php if ($sh['os_linux']):   ?><i class="bi bi-ubuntu me-2" title="Linux (.sh)"></i><?php endif; ?>
+                            </td>
+                            <td><?= intval($sh['boot_timeout_sec']) ?>s</td>
+                            <td>
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch"
+                                        <?= $sh['enabled'] ? 'checked' : '' ?>
+                                        onchange="toggleSmbShare(<?= $sh['id'] ?>, this.checked)">
+                                </div>
+                            </td>
+                            <td>
+                                <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit share"
+                                    onclick="openSmbModal(<?= htmlspecialchars(json_encode($sh), ENT_QUOTES) ?>)"><i class="bi bi-pencil"></i></button>
+                                <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete share"
+                                    onclick="confirmDeleteSmbShare(<?= $sh['id'] ?>, '<?= htmlspecialchars($sh['share_name'], ENT_QUOTES) ?>')"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.6;margin-top:4px">
+                <i class="bi bi-info-circle me-1"></i>
+                Only available for TrueNAS, OpenMediaVault, Linux, Windows and generic hosts — not for Proxmox/PBS hypervisors themselves.
+            </div>
+        </div>
+
+        <!-- ══ MODAL WAKE-ON-SMB ═══════════════════════════════════════ -->
+        <div class="modal fade" id="smbModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-body">
+
+                        <div class="fmodal-header">
+                            <div class="fmodal-icon-wrap fmodal-icon-blue" id="smb-modal-icon-wrap">
+                                <i class="bi" id="smb-modal-icon"></i>
+                            </div>
+                            <div>
+                                <div class="fmodal-title" id="smb-modal-title">Add SMB share</div>
+                                <div class="fmodal-sub">Wake a server by opening its share</div>
+                            </div>
+                        </div>
+
+                        <form onsubmit="saveSmbShare(event)" id="smb-form">
+                        <input type="hidden" id="smb-id" value="">
+
+                        <div class="fmodal-field">
+                            <label for="smb-server">Server</label>
+                            <select id="smb-server" class="form-select" required>
+                                <option value="">— select —</option>
+                                <?php foreach ($servers as $s): if (!in_array($s['hypervisor_type'], SMB_ELIGIBLE_TYPES, true)) continue; ?>
+                                <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['hostname']) ?> (<?= htmlspecialchars($s['hypervisor_type']) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="fmodal-hint">Only servers where Wake-on-SMB makes sense are listed — not Proxmox/PBS hypervisors.</p>
+                        </div>
+
+                        <div class="fmodal-field">
+                            <label for="smb-name">Share name</label>
+                            <input type="text" id="smb-name" class="form-control font-mono" required
+                                   pattern="[A-Za-z0-9_.-]{1,64}" placeholder="Mariano">
+                            <p class="fmodal-hint">Must match the real share name on that server — this is what will show up as <code>\\&lt;WakeLab IP&gt;\&lt;name&gt;</code> in Windows/Finder/Nautilus.</p>
+                        </div>
+
+                        <!-- Launchers -->
+                        <div class="fmodal-section">
+                            <div class="fmodal-section-bar"></div>
+                            <span class="fmodal-section-label"><i class="bi bi-file-earmark-code me-1"></i>Launchers to generate</span>
+                        </div>
+                        <p class="fmodal-hint">Pick the operating systems that will open this share. WakeLab generates one launcher script per selection — opening it waits for the server to boot and then opens the real share.</p>
+
+                        <div class="d-flex gap-4 mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="smb-os-windows" checked>
+                                <label class="form-check-label" for="smb-os-windows"><i class="bi bi-microsoft me-1"></i>Windows (.bat)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="smb-os-mac">
+                                <label class="form-check-label" for="smb-os-mac"><i class="bi bi-apple me-1"></i>macOS (.command)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="smb-os-linux">
+                                <label class="form-check-label" for="smb-os-linux"><i class="bi bi-ubuntu me-1"></i>Linux (.sh)</label>
+                            </div>
+                        </div>
+
+                        <div class="fmodal-field">
+                            <label class="fmodal-label" for="smb-timeout">Boot timeout (sec)</label>
+                            <input type="number" id="smb-timeout" class="form-control" min="60" value="1200">
+                            <p class="fmodal-hint">How long the launcher keeps retrying before giving up (e.g. 1200 = 20 min, enough for a slow TrueNAS boot).</p>
+                        </div>
+
+                        <div class="fmodal-toggle-row">
+                            <label class="fmodal-toggle-label" for="smb-enabled">Enable SMB</label>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="smb-enabled" role="switch" checked>
+                            </div>
+                        </div>
+
+                        <div class="modal-actions">
+                            <button type="submit" class="btn btn-outline-success">Save</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="closeSmbModal()">Cancel</button>
                         </div>
                         </form>
                     </div>

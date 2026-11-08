@@ -370,6 +370,7 @@ document.getElementById('hiddenTabs').addEventListener('shown.bs.tab', e => {
     else                              stopLogAutoRefresh();
     if (target === '#tab-hosts-db')   initHdbDT();
     if (target === '#tab-wake-proxy') initWpDT();
+    if (target === '#tab-smb')        initSmbDT();
 });
 
 const POLLING_INTERVAL_MS = window.APP_CONFIG?.pollingInterval || 30000;

@@ -212,6 +212,25 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 
 -- ────────────────────────────────────────────────────────────
+-- 15. WAKE-ON-SMB
+-- ────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS smb_shares (
+    id                INTEGER PRIMARY KEY,
+    server_id         INTEGER NOT NULL,
+    share_name        TEXT    NOT NULL UNIQUE,
+    enabled           INTEGER NOT NULL DEFAULT 0,
+    os_windows        INTEGER NOT NULL DEFAULT 1,
+    os_mac            INTEGER NOT NULL DEFAULT 0,
+    os_linux          INTEGER NOT NULL DEFAULT 0,
+    boot_timeout_sec  INTEGER NOT NULL DEFAULT 1200,
+    disk_total_bytes  INTEGER DEFAULT NULL,
+    disk_used_bytes   INTEGER DEFAULT NULL,
+    disk_updated_at   TEXT    DEFAULT NULL,
+    created_at        TEXT    DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE CASCADE
+);
+
+-- ────────────────────────────────────────────────────────────
 -- Indexes
 -- ────────────────────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_events_timestamp  ON events(timestamp);
