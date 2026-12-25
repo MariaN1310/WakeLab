@@ -8,6 +8,16 @@ csrfToken(); // ensure it's generated+persisted now — tryRestoreSession() (coo
 session_write_close(); // liberar lock — index.php no escribe sesión
 
 require 'php/db.php';
+require 'php/i18n.php';
+
+// IP real de WakeLab en la LAN — para Wake-on-SMB. No se puede usar
+// window.location.hostname del lado del navegador porque si se entra por
+// dominio/NPM (el caso normal de uso), eso devuelve el dominio, no la IP —
+// y SMB nunca pasa por NPM. SERVER_ADDR es el extremo local del socket TCP
+// de ESTA request — con network_mode: host, es la IP real de la LAN tanto
+// si se entra directo como si NPM hace de intermediario (NPM igual conecta
+// por la LAN a esa misma IP).
+$wlLanIp = $_SERVER['SERVER_ADDR'] ?? '';
 
 try {
     $servers      = $pdo->query("SELECT * FROM servers ORDER BY id")->fetchAll();
@@ -137,9 +147,9 @@ function sshBlock(string $prefix, int $id, array $ssh, bool $keyReady, string $s
     $authorizedBadge =
         "<div id=\"ssh-block-ok-{$uid}\" " . (!$keyAuthorized ? "style=\"display:none\"" : "") . ">"
         . "<div style=\"display:flex;align-items:center;justify-content:space-between\">"
-        .   "<span style=\"display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)\"><i class=\"bi bi-key-fill\"></i> SSH with WakeLab key</span>"
+        .   "<span style=\"display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)\"><i class=\"bi bi-key-fill\"></i> " . t('SSH with WakeLab key') . "</span>"
         .   "<button type=\"button\" class=\"btn btn-link btn-sm\" style=\"font-size:10px;color:var(--text-dim);padding:0\" "
-        .     "onclick=\"sshBlockReset('{$uid}',{$id});\">reconfigure</button>"
+        .     "onclick=\"sshBlockReset('{$uid}',{$id});\">" . t('reconfigure') . "</button>"
         . "</div>"
         . "</div>";
 
@@ -150,8 +160,8 @@ function sshBlock(string $prefix, int $id, array $ssh, bool $keyReady, string $s
     $passHint  = $hasPass ? '••••••••' : 'SSH password';
 
     $keyBadge = $keyReady
-        ? '<span style="display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 7px;border-radius:4px;background:var(--green-bg);border:1px solid var(--green-bdr);color:var(--green)"><i class="bi bi-key-fill"></i> WakeLab key ready</span>'
-        : '<span style="display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 7px;border-radius:4px;background:var(--amber-bg);border:1px solid var(--amber-bdr);color:var(--amber)"><i class="bi bi-key"></i> Key not generated</span>';
+        ? '<span style="display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 7px;border-radius:4px;background:var(--green-bg);border:1px solid var(--green-bdr);color:var(--green)"><i class="bi bi-key-fill"></i> ' . t('WakeLab key ready') . '</span>'
+        : '<span style="display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 7px;border-radius:4px;background:var(--amber-bg);border:1px solid var(--amber-bdr);color:var(--amber)"><i class="bi bi-key"></i> ' . t('Key not generated') . '</span>';
 
     $hintHtml  = $hint ? "<div class=\"cfg-hint\"><span class=\"cfg-hint-icon\">ℹ</span><span>{$hint}</span></div>" : '';
     $passDisplay = $usePass ? '' : 'display:none';
@@ -164,18 +174,18 @@ function sshBlock(string $prefix, int $id, array $ssh, bool $keyReady, string $s
         . "<div class=\"cfg-section-title\">ssh <span style=\"font-size:9px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text-dim)\">(deploy idle script)</span></div>"
         . "<div style=\"margin-bottom:8px\">{$keyBadge}</div>"
         . $hintHtml
-        . "<div class=\"form-row\"><span class=\"form-label\">User</span><input id=\"{$uid}_user\" class=\"form-control\" value=\"{$user}\" placeholder=\"root\"></div>"
-        . "<div class=\"form-row\"><span class=\"form-label\">Authentication</span>"
+        . "<div class=\"form-row\"><span class=\"form-label\">" . t('User') . "</span><input id=\"{$uid}_user\" class=\"form-control\" value=\"{$user}\" placeholder=\"root\"></div>"
+        . "<div class=\"form-row\"><span class=\"form-label\">" . t('Authentication') . "</span>"
         .   "<div style=\"display:flex;gap:0;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden\">"
-        .     "<button type=\"button\" id=\"btn-key-{$uid}\" onclick=\"setSshAuth('{$uid}',false)\" class=\"ssh-auth-btn{$keyClass}\"><i class=\"bi bi-key-fill\"></i> SSH Key</button>"
-        .     "<button type=\"button\" id=\"btn-pass-{$uid}\" onclick=\"setSshAuth('{$uid}',true)\" class=\"ssh-auth-btn{$passClass}\" style=\"border-left:1px solid var(--border)\"><i class=\"bi bi-lock-fill\"></i> Password</button>"
+        .     "<button type=\"button\" id=\"btn-key-{$uid}\" onclick=\"setSshAuth('{$uid}',false)\" class=\"ssh-auth-btn{$keyClass}\"><i class=\"bi bi-key-fill\"></i> " . t('SSH Key') . "</button>"
+        .     "<button type=\"button\" id=\"btn-pass-{$uid}\" onclick=\"setSshAuth('{$uid}',true)\" class=\"ssh-auth-btn{$passClass}\" style=\"border-left:1px solid var(--border)\"><i class=\"bi bi-lock-fill\"></i> " . t('Password') . "</button>"
         .   "</div>"
         . "</div>"
         . "<div id=\"pass-row-{$uid}\" style=\"{$passDisplay}\">"
-        .   "<div class=\"form-row\"><span class=\"form-label\">Password</span><input id=\"{$uid}_pass\" class=\"form-control\" type=\"password\" placeholder=\"{$passHint}\" autocomplete=\"new-password\"></div>"
+        .   "<div class=\"form-row\"><span class=\"form-label\">" . t('Password') . "</span><input id=\"{$uid}_pass\" class=\"form-control\" type=\"password\" placeholder=\"{$passHint}\" autocomplete=\"new-password\"></div>"
         . "</div>"
-        . "<div class=\"form-row\"><span class=\"form-label\">Port</span><input id=\"{$uid}_port\" class=\"form-control\" type=\"number\" min=\"1\" max=\"65535\" value=\"{$port}\" placeholder=\"22\" style=\"max-width:90px\"></div>"
-        . "<button type=\"button\" class=\"btn btn-outline-success btn-sm mt-2 w-100\" onclick=\"{$saveCall}\">save SSH</button>"
+        . "<div class=\"form-row\"><span class=\"form-label\">" . t('Port') . "</span><input id=\"{$uid}_port\" class=\"form-control\" type=\"number\" min=\"1\" max=\"65535\" value=\"{$port}\" placeholder=\"22\" style=\"max-width:90px\"></div>"
+        . "<button type=\"button\" class=\"btn btn-outline-success btn-sm mt-2 w-100\" onclick=\"{$saveCall}\">" . t('save SSH') . "</button>"
         . "</div>"
         . "</div>";
 }
@@ -309,6 +319,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <polyline points="21 3 21 9 15 9"/>
                     </svg>
                 </button>
+                <button class="theme-toggle" id="lang-toggle-btn" onclick="toggleLang()" title="<?= wlLang() === 'es' ? 'Switch to English' : 'Cambiar a Español' ?>" style="font-size:11px;font-weight:700;width:auto;padding:0 8px"><?= wlLang() === 'es' ? 'EN' : 'ES' ?></button>
                 <button class="theme-toggle" id="theme-toggle-btn" onclick="toggleTheme()" title="toggle theme"><i id="theme-icon" class="bi bi-sun-fill"></i></button>
                 <span class="topbar-user"><i class="bi bi-person-fill"></i><?= htmlspecialchars($_SESSION['usuario']) ?></span>
                 <a href="logout.php" class="topbar-logout" title="log out"><i class="bi bi-box-arrow-right"></i></a>
@@ -324,7 +335,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
 
                 <button class="sidebar-item active" id="sb-dashboard"
                         type="button" onclick="sidebarNav(this,'htab-dashboard')">
-                    <i class="bi bi-grid-fill"></i><span class="sb-text"> Dashboard</span>
+                    <i class="bi bi-grid-fill"></i><span class="sb-text"> <?= t('Dashboard') ?></span>
                 </button>
 
                 <button class="sidebar-item" id="sb-wake-proxy"
@@ -339,7 +350,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 </button>
 
                 <div class="sidebar-divider"></div>
-                <div class="sidebar-group-label">Hosts</div>
+                <div class="sidebar-group-label"><?= t('Hosts') ?></div>
 
                 <?php foreach ($servers as $srv): ?>
                 <button class="sidebar-item sidebar-srv-item" id="sb-srv-<?= $srv['id'] ?>"
@@ -357,26 +368,26 @@ $npmWpToken  = $_wpTokenRow ?: '';
 
                 <button class="sidebar-item" id="sb-logs"
                         type="button" onclick="sidebarNav(this,'htab-logs')" title="Logs">
-                    <i class="bi bi-journal-text"></i><span class="sb-text"> Logs</span>
+                    <i class="bi bi-journal-text"></i><span class="sb-text"> <?= t('Logs') ?></span>
                 </button>
 
                 <button class="sidebar-item" id="sb-hosts-db"
                         type="button" onclick="sidebarNav(this,'htab-hosts-db')" title="Hosts DB">
-                    <i class="bi bi-server"></i><span class="sb-text"> Hosts DB</span>
+                    <i class="bi bi-server"></i><span class="sb-text"> <?= t('Hosts DB') ?></span>
                 </button>
 
             </div>
             <div class="sidebar-footer">
                 <button class="sidebar-item" id="sb-guide"
                         type="button" onclick="openSetupGuide()" title="Setup Guide">
-                    <i class="bi bi-book-half"></i><span class="sb-text"> Guide</span>
+                    <i class="bi bi-book-half"></i><span class="sb-text"> <?= t('Guide') ?></span>
                 </button>
                 <button class="sidebar-item" id="sb-push"
                         type="button" onclick="sidebarNav(this,'htab-push')" title="Settings">
-                    <i class="bi bi-gear-fill"></i><span class="sb-text"> Settings</span>
+                    <i class="bi bi-gear-fill"></i><span class="sb-text"> <?= t('Settings') ?></span>
                 </button>
                 <div class="sidebar-collapse-btn">
-                    <button onclick="toggleSidebarCollapse()" id="sidebar-collapse-icon" title="Collapse sidebar">&#8249;&#8249;</button>
+                    <button onclick="toggleSidebarCollapse()" id="sidebar-collapse-icon" title="<?= t('Collapse sidebar') ?>">&#8249;&#8249;</button>
                 </div>
             </div>
         </nav>
@@ -403,13 +414,13 @@ $npmWpToken  = $_wpTokenRow ?: '';
         <!-- ══ DASHBOARD ══════════════════════════════════════════════ -->
         <div class="tab-pane fade show active" id="tab-dashboard" role="tabpanel">
             <div class="d-flex align-items-center justify-content-between mt-3 mb-2 gap-2">
-                <div class="sec-label mb-0">host status</div>
+                <div class="sec-label mb-0"><?= t('host status') ?></div>
                 <div class="d-flex align-items-center gap-2">
                     <div class="dash-search-wrap">
                         <i class="bi bi-search dash-search-icon"></i>
-                        <input type="search" id="dash-search" class="dash-search-input" placeholder="filter hosts…" oninput="filterDashboard(this.value)">
+                        <input type="search" id="dash-search" class="dash-search-input" placeholder="<?= t('filter hosts…') ?>" oninput="filterDashboard(this.value)">
                     </div>
-                    <button class="btn btn-outline-success btn-sm" onclick="openAddModal()">+ add</button>
+                    <button class="btn btn-outline-success btn-sm" onclick="openAddModal()">+ <?= t('add') ?></button>
                 </div>
             </div>
             <?php if (empty($servers) || isset($_GET['onboarding'])): ?>
@@ -427,18 +438,18 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <div class="ob-logo-wrap">
                             <img src="assets/icons/web-app-manifest-192x192.png" alt="WakeLab" width="72" height="72">
                         </div>
-                        <h1 class="ob-title">Welcome to WakeLab</h1>
-                        <p class="ob-desc">Your homelab control panel. Monitor servers, wake them remotely, automate schedules, and shut them down when they're idle.</p>
+                        <h1 class="ob-title"><?= t('Welcome to WakeLab') ?></h1>
+                        <p class="ob-desc"><?= t("Your homelab control panel. Monitor servers, wake them remotely, automate schedules, and shut them down when they're idle.") ?></p>
                         <div class="ob-feature-grid">
-                            <div class="ob-feat"><i class="bi bi-activity"></i><span>Live monitoring</span></div>
-                            <div class="ob-feat"><i class="bi bi-lightning-charge-fill"></i><span>Wake on LAN</span></div>
-                            <div class="ob-feat"><i class="bi bi-clock-history"></i><span>Boot & shutdown schedules</span></div>
-                            <div class="ob-feat"><i class="bi bi-moon-stars-fill"></i><span>Idle auto-shutdown</span></div>
-                            <div class="ob-feat"><i class="bi bi-bell-fill"></i><span>Telegram alerts</span></div>
+                            <div class="ob-feat"><i class="bi bi-activity"></i><span><?= t('Live monitoring') ?></span></div>
+                            <div class="ob-feat"><i class="bi bi-lightning-charge-fill"></i><span><?= t('Wake on LAN') ?></span></div>
+                            <div class="ob-feat"><i class="bi bi-clock-history"></i><span><?= t('Boot & shutdown schedules') ?></span></div>
+                            <div class="ob-feat"><i class="bi bi-moon-stars-fill"></i><span><?= t('Idle auto-shutdown') ?></span></div>
+                            <div class="ob-feat"><i class="bi bi-bell-fill"></i><span><?= t('Telegram alerts') ?></span></div>
                             <div class="ob-feat"><i class="bi bi-cpu"></i><span>Proxmox / TrueNAS / PBS</span></div>
                         </div>
                         <button class="ob-btn-primary" onclick="obGoTo(2)">
-                            Get started <i class="bi bi-arrow-right ms-2"></i>
+                            <?= t('Get started') ?> <i class="bi bi-arrow-right ms-2"></i>
                         </button>
                     </div>
                 </div>
@@ -447,14 +458,14 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="ob-step" id="ob-step-2">
                     <div class="ob-step-inner">
                         <div class="ob-step-header">
-                            <span class="ob-step-num">1 of 3</span>
-                            <h2 class="ob-step-title">Add your first server</h2>
-                            <p class="ob-step-sub">Fill in the basics. You can edit everything later.</p>
+                            <span class="ob-step-num"><?= t('1 of 3') ?></span>
+                            <h2 class="ob-step-title"><?= t('Add your first server') ?></h2>
+                            <p class="ob-step-sub"><?= t('Fill in the basics. You can edit everything later.') ?></p>
                         </div>
 
                         <!-- Type picker -->
                         <div class="ob-field-group">
-                            <label class="ob-label">What type of host?</label>
+                            <label class="ob-label"><?= t('What type of host?') ?></label>
                             <div class="ob-type-grid" id="ob-type-grid">
                                 <?php foreach ($HYP_LABELS as $hk => $hv): ?>
                                 <button type="button" class="ob-type-btn" data-val="<?= $hk ?>" onclick="obSelectType('<?= $hk ?>')">
@@ -467,24 +478,24 @@ $npmWpToken  = $_wpTokenRow ?: '';
 
                         <div class="ob-form-cols">
                             <div class="ob-field-group">
-                                <label class="ob-label" for="ob-hn">Hostname</label>
+                                <label class="ob-label" for="ob-hn"><?= t('Hostname') ?></label>
                                 <input type="text" id="ob-hn" class="ob-input" placeholder="pve01 / truenas / myserver">
                             </div>
                             <div class="ob-field-group">
-                                <label class="ob-label" for="ob-ip">IP address</label>
+                                <label class="ob-label" for="ob-ip"><?= t('IP address') ?></label>
                                 <input type="text" id="ob-ip" class="ob-input font-mono" placeholder="192.168.1.x">
                             </div>
                         </div>
 
                         <div class="ob-field-group" id="ob-mac-group">
-                            <label class="ob-label" for="ob-mac">MAC address <span class="ob-label-hint">— needed for Wake-on-LAN</span></label>
+                            <label class="ob-label" for="ob-mac"><?= t('MAC address') ?> <span class="ob-label-hint">— <?= t('needed for Wake-on-LAN') ?></span></label>
                             <input type="text" id="ob-mac" class="ob-input font-mono" placeholder="AA:BB:CC:DD:EE:FF">
-                            <div class="ob-hint"><i class="bi bi-info-circle me-1"></i>Find it with <code>ip link show</code> (Linux) or <code>Get-NetAdapter</code> (Windows). Leave blank to skip WoL for now.</div>
+                            <div class="ob-hint"><i class="bi bi-info-circle me-1"></i><?= t('Find it with') ?> <code>ip link show</code> (Linux) <?= t('or') ?> <code>Get-NetAdapter</code> (Windows). <?= t('Leave blank to skip WoL for now.') ?></div>
                         </div>
 
                         <div class="ob-actions-row">
-                            <button class="ob-btn-ghost" onclick="obGoTo(1)"><i class="bi bi-arrow-left me-1"></i>Back</button>
-                            <button class="ob-btn-primary" onclick="obGoTo(3)">Continue <i class="bi bi-arrow-right ms-1"></i></button>
+                            <button class="ob-btn-ghost" onclick="obGoTo(1)"><i class="bi bi-arrow-left me-1"></i><?= t('Back') ?></button>
+                            <button class="ob-btn-primary" onclick="obGoTo(3)"><?= t('Continue') ?> <i class="bi bi-arrow-right ms-1"></i></button>
                         </div>
                     </div>
                 </div>
@@ -493,9 +504,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="ob-step" id="ob-step-3">
                     <div class="ob-step-inner">
                         <div class="ob-step-header">
-                            <span class="ob-step-num">2 of 3</span>
-                            <h2 class="ob-step-title">Configure access</h2>
-                            <p class="ob-step-sub">WakeLab needs to communicate with your server to fetch metrics and execute shutdown commands.</p>
+                            <span class="ob-step-num"><?= t('2 of 3') ?></span>
+                            <h2 class="ob-step-title"><?= t('Configure access') ?></h2>
+                            <p class="ob-step-sub"><?= t('WakeLab needs to communicate with your server to fetch metrics and execute shutdown commands.') ?></p>
                         </div>
 
                         <!-- PVE/PBS/TrueNAS: API token -->
@@ -503,46 +514,46 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="ob-access-card">
                                 <div class="ob-access-card-header">
                                     <i class="bi bi-key-fill" style="color:var(--amber)"></i>
-                                    <strong>API token</strong>
-                                    <span class="ob-badge ob-badge-required">Required for metrics</span>
+                                    <strong><?= t('API token') ?></strong>
+                                    <span class="ob-badge ob-badge-required"><?= t('Required for metrics') ?></span>
                                 </div>
-                                <p class="ob-access-desc" id="ob-api-desc">WakeLab uses the hypervisor's REST API to read CPU, RAM, disk usage and manage VMs. Without it, you'll only get ping status.</p>
+                                <p class="ob-access-desc" id="ob-api-desc"><?= t("WakeLab uses the hypervisor's REST API to read CPU, RAM, disk usage and manage VMs. Without it, you'll only get ping status.") ?></p>
                                 <div id="ob-pve-api-steps" style="display:none">
                                     <div class="ob-mini-steps">
-                                        <div class="ob-mini-step"><span>1</span><div>In Proxmox web UI → <b>Datacenter → API Tokens → Add</b></div></div>
-                                        <div class="ob-mini-step"><span>2</span><div>User: <code>root@pam</code> · Token ID: anything (e.g. <code>panel</code>) · <b>uncheck Privilege Separation</b></div></div>
-                                        <div class="ob-mini-step"><span>3</span><div>Copy the token secret shown — it's displayed <b>only once</b></div></div>
+                                        <div class="ob-mini-step"><span>1</span><div><?= t('In Proxmox web UI →') ?> <b>Datacenter → API Tokens → Add</b></div></div>
+                                        <div class="ob-mini-step"><span>2</span><div><?= t('User:') ?> <code>root@pam</code> · <?= t('Token ID: anything (e.g.') ?> <code>panel</code>) · <b><?= t('uncheck Privilege Separation') ?></b></div></div>
+                                        <div class="ob-mini-step"><span>3</span><div><?= t("Copy the token secret shown — it's displayed only once") ?></div></div>
                                     </div>
                                 </div>
                                 <div id="ob-pbs-api-steps" style="display:none">
                                     <div class="ob-mini-steps">
-                                        <div class="ob-mini-step"><span>1</span><div>In PBS web UI → <b>Configuration → API Tokens → Add</b></div></div>
-                                        <div class="ob-mini-step"><span>2</span><div>User: <code>root@pam</code> · Token ID: anything (e.g. <code>panel</code>)</div></div>
-                                        <div class="ob-mini-step"><span>3</span><div>Copy the token secret — shown <b>only once</b></div></div>
+                                        <div class="ob-mini-step"><span>1</span><div><?= t('In PBS web UI →') ?> <b>Configuration → API Tokens → Add</b></div></div>
+                                        <div class="ob-mini-step"><span>2</span><div><?= t('User:') ?> <code>root@pam</code> · <?= t('Token ID: anything (e.g.') ?> <code>panel</code>)</div></div>
+                                        <div class="ob-mini-step"><span>3</span><div><?= t('Copy the token secret — shown only once') ?></div></div>
                                     </div>
                                 </div>
                                 <div id="ob-tn-api-steps" style="display:none">
                                     <div class="ob-mini-steps">
-                                        <div class="ob-mini-step"><span>1</span><div>In TrueNAS → <b>Credentials → API Keys → Add</b></div></div>
-                                        <div class="ob-mini-step"><span>2</span><div>Give it a name (e.g. <code>wakelab</code>), copy the key — shown <b>only once</b></div></div>
-                                        <div class="ob-mini-step"><span>3</span><div>No user/token ID needed — paste the API key directly below</div></div>
+                                        <div class="ob-mini-step"><span>1</span><div><?= t('In TrueNAS →') ?> <b>Credentials → API Keys → Add</b></div></div>
+                                        <div class="ob-mini-step"><span>2</span><div><?= t('Give it a name (e.g.') ?> <code>wakelab</code>), <?= t('copy the key — shown only once') ?></div></div>
+                                        <div class="ob-mini-step"><span>3</span><div><?= t('No user/token ID needed — paste the API key directly below') ?></div></div>
                                     </div>
                                 </div>
                                 <div class="ob-token-fields" id="ob-token-fields">
                                     <div id="ob-user-row">
-                                        <label class="ob-label" for="ob-api-user">API User</label>
+                                        <label class="ob-label" for="ob-api-user"><?= t('API User') ?></label>
                                         <input type="text" id="ob-api-user" class="ob-input" value="root@pam">
                                     </div>
                                     <div id="ob-tid-row">
-                                        <label class="ob-label" for="ob-api-tid">Token ID</label>
+                                        <label class="ob-label" for="ob-api-tid"><?= t('Token ID') ?></label>
                                         <input type="text" id="ob-api-tid" class="ob-input" value="panel">
                                     </div>
                                     <div>
-                                        <label class="ob-label" for="ob-api-secret" id="ob-secret-label">Token Secret</label>
-                                        <input type="password" id="ob-api-secret" class="ob-input" placeholder="paste token secret here">
+                                        <label class="ob-label" for="ob-api-secret" id="ob-secret-label"><?= t('Token Secret') ?></label>
+                                        <input type="password" id="ob-api-secret" class="ob-input" placeholder="<?= t('paste token secret here') ?>">
                                     </div>
                                 </div>
-                                <button class="ob-btn-skip" onclick="obSkipApi()"><i class="bi bi-skip-forward me-1"></i>Skip for now — I'll add it later in settings</button>
+                                <button class="ob-btn-skip" onclick="obSkipApi()"><i class="bi bi-skip-forward me-1"></i><?= t("Skip for now — I'll add it later in settings") ?></button>
                             </div>
                         </div>
 
@@ -551,50 +562,50 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="ob-access-card">
                                 <div class="ob-access-card-header">
                                     <i class="bi bi-terminal-fill" style="color:var(--blue)"></i>
-                                    <strong>SSH access</strong>
-                                    <span class="ob-badge ob-badge-required">Required for shutdown &amp; idle</span>
+                                    <strong><?= t('SSH access') ?></strong>
+                                    <span class="ob-badge ob-badge-required"><?= t('Required for shutdown & idle') ?></span>
                                 </div>
                                 <div class="ob-how-ssh">
-                                    <div class="ob-how-ssh-title">How it works — two options:</div>
+                                    <div class="ob-how-ssh-title"><?= t('How it works — two options:') ?></div>
                                     <div class="ob-ssh-options">
                                         <div class="ob-ssh-opt ob-ssh-opt-active" id="ob-ssh-opt-auto" onclick="obSshMode('auto')">
-                                            <div class="ob-ssh-opt-header"><i class="bi bi-magic"></i> <strong>Auto (recommended)</strong></div>
-                                            <p>Enter your SSH password <b>one time only</b>. WakeLab will copy its public key to the server automatically and never store the password.</p>
+                                            <div class="ob-ssh-opt-header"><i class="bi bi-magic"></i> <strong><?= t('Auto (recommended)') ?></strong></div>
+                                            <p><?= t('Enter your SSH password one time only. WakeLab will copy its public key to the server automatically and never store the password.') ?></p>
                                         </div>
                                         <div class="ob-ssh-opt" id="ob-ssh-opt-manual" onclick="obSshMode('manual')">
-                                            <div class="ob-ssh-opt-header"><i class="bi bi-clipboard"></i> <strong>Manual</strong></div>
-                                            <p>Copy WakeLab's public key and paste it into <code>~/.ssh/authorized_keys</code> yourself. No password needed here.</p>
+                                            <div class="ob-ssh-opt-header"><i class="bi bi-clipboard"></i> <strong><?= t('Manual') ?></strong></div>
+                                            <p><?= t("Copy WakeLab's public key and paste it into ~/.ssh/authorized_keys yourself. No password needed here.") ?></p>
                                         </div>
                                     </div>
 
                                     <div id="ob-ssh-auto-form">
                                         <div class="ob-form-cols">
                                             <div class="ob-field-group">
-                                                <label class="ob-label" for="ob-ssh-user">SSH user</label>
+                                                <label class="ob-label" for="ob-ssh-user"><?= t('SSH user') ?></label>
                                                 <input type="text" id="ob-ssh-user" class="ob-input" placeholder="root / administrator" value="root">
                                             </div>
                                             <div class="ob-field-group">
-                                                <label class="ob-label" for="ob-ssh-pass">SSH password <span class="ob-label-hint">used once, not stored</span></label>
-                                                <input type="password" id="ob-ssh-pass" class="ob-input" placeholder="password" autocomplete="new-password">
+                                                <label class="ob-label" for="ob-ssh-pass"><?= t('SSH password') ?> <span class="ob-label-hint"><?= t('used once, not stored') ?></span></label>
+                                                <input type="password" id="ob-ssh-pass" class="ob-input" placeholder="<?= t('password') ?>" autocomplete="new-password">
                                             </div>
                                         </div>
-                                        <div class="ob-hint"><i class="bi bi-shield-check me-1" style="color:var(--green)"></i>WakeLab will run <code>ssh-copy-id</code> to add its key, then discard the password. After that it connects with the key only.</div>
+                                        <div class="ob-hint"><i class="bi bi-shield-check me-1" style="color:var(--green)"></i><?= t('WakeLab will run ssh-copy-id to add its key, then discard the password. After that it connects with the key only.') ?></div>
                                     </div>
 
                                     <div id="ob-ssh-manual-form" style="display:none">
-                                        <p class="ob-hint mb-2">Copy WakeLab's public key and add it to your server:</p>
+                                        <p class="ob-hint mb-2"><?= t("Copy WakeLab's public key and add it to your server:") ?></p>
                                         <div class="ob-pubkey-box">
-                                            <code id="ob-pubkey-text" style="font-size:11px;word-break:break-all;color:var(--text)">loading…</code>
+                                            <code id="ob-pubkey-text" style="font-size:11px;word-break:break-all;color:var(--text)"><?= t('loading…') ?></code>
                                             <button class="ob-copy-btn" onclick="obCopyPubKey(this)" title="Copy"><i class="bi bi-copy"></i></button>
                                         </div>
                                         <div class="ob-mini-steps mt-2">
-                                            <div class="ob-mini-step"><span>1</span><div>Copy the key above</div></div>
-                                            <div class="ob-mini-step"><span>2</span><div>On the server, run: <code>mkdir -p ~/.ssh && echo "PASTE_KEY" >> ~/.ssh/authorized_keys</code></div></div>
-                                            <div class="ob-mini-step"><span>3</span><div>Come back here and click Continue</div></div>
+                                            <div class="ob-mini-step"><span>1</span><div><?= t('Copy the key above') ?></div></div>
+                                            <div class="ob-mini-step"><span>2</span><div><?= t('On the server, run:') ?> <code>mkdir -p ~/.ssh && echo "PASTE_KEY" >> ~/.ssh/authorized_keys</code></div></div>
+                                            <div class="ob-mini-step"><span>3</span><div><?= t('Come back here and click Continue') ?></div></div>
                                         </div>
                                     </div>
                                 </div>
-                                <button class="ob-btn-skip" onclick="obSkipSsh()"><i class="bi bi-skip-forward me-1"></i>Skip — I'll configure SSH later</button>
+                                <button class="ob-btn-skip" onclick="obSkipSsh()"><i class="bi bi-skip-forward me-1"></i><?= t("Skip — I'll configure SSH later") ?></button>
                             </div>
                         </div>
 
@@ -602,14 +613,14 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <div id="ob-access-none" style="display:none">
                             <div class="ob-access-card ob-access-card-muted">
                                 <i class="bi bi-wifi" style="font-size:1.8rem;color:var(--text-dim)"></i>
-                                <p style="margin:8px 0 0">This host type uses <b>ping only</b> — no API or SSH needed. WakeLab will monitor its online/offline status and send WoL packets.</p>
+                                <p style="margin:8px 0 0"><?= t('This host type uses ping only — no API or SSH needed. WakeLab will monitor its online/offline status and send WoL packets.') ?></p>
                             </div>
                         </div>
 
                         <div class="ob-actions-row">
-                            <button class="ob-btn-ghost" onclick="obGoTo(2)"><i class="bi bi-arrow-left me-1"></i>Back</button>
+                            <button class="ob-btn-ghost" onclick="obGoTo(2)"><i class="bi bi-arrow-left me-1"></i><?= t('Back') ?></button>
                             <button class="ob-btn-primary" onclick="obSave()">
-                                <i class="bi bi-check2 me-1"></i>Save &amp; continue
+                                <i class="bi bi-check2 me-1"></i><?= t('Save & continue') ?>
                             </button>
                         </div>
                     </div>
@@ -619,15 +630,15 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="ob-step" id="ob-step-4">
                     <div class="ob-step-inner ob-step-done">
                         <div class="ob-done-icon"><i class="bi bi-check-circle-fill"></i></div>
-                        <h2 class="ob-title" id="ob-done-title">Server added!</h2>
-                        <p class="ob-desc" id="ob-done-desc">WakeLab is now monitoring your server. Head to the dashboard to see it live.</p>
+                        <h2 class="ob-title" id="ob-done-title"><?= t('Server added!') ?></h2>
+                        <p class="ob-desc" id="ob-done-desc"><?= t('WakeLab is now monitoring your server. Head to the dashboard to see it live.') ?></p>
                         <div class="ob-next-steps">
-                            <div class="ob-next-step"><i class="bi bi-gear me-2" style="color:var(--text-dim)"></i>Configure schedules and idle shutdown from the server card</div>
-                            <div class="ob-next-step"><i class="bi bi-bell me-2" style="color:var(--text-dim)"></i>Set up Telegram notifications in Settings → Notifications</div>
-                            <div class="ob-next-step"><i class="bi bi-plus-circle me-2" style="color:var(--text-dim)"></i>Add more servers anytime from the + add button in the navbar</div>
+                            <div class="ob-next-step"><i class="bi bi-gear me-2" style="color:var(--text-dim)"></i><?= t('Configure schedules and idle shutdown from the server card') ?></div>
+                            <div class="ob-next-step"><i class="bi bi-bell me-2" style="color:var(--text-dim)"></i><?= t('Set up Telegram notifications in Settings → Notifications') ?></div>
+                            <div class="ob-next-step"><i class="bi bi-plus-circle me-2" style="color:var(--text-dim)"></i><?= t('Add more servers anytime from the + add button in the navbar') ?></div>
                         </div>
                         <button class="ob-btn-primary" onclick="location.href='/'">
-                            <i class="bi bi-speedometer2 me-2"></i>Go to dashboard
+                            <i class="bi bi-speedometer2 me-2"></i><?= t('Go to dashboard') ?>
                         </button>
                     </div>
                 </div>
@@ -665,7 +676,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <?= htmlspecialchars($srv['hostname']) ?>
                         <?php if ($srvUrl): ?>
                         <a href="<?= htmlspecialchars($srvUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener"
-                           class="srv-ext-link" onclick="event.stopPropagation()" title="Open interface">
+                           class="srv-ext-link" onclick="event.stopPropagation()" title="<?= t('Open interface') ?>">
                             <i class="bi bi-arrow-up-right"></i>
                         </a>
                         <?php endif; ?>
@@ -680,7 +691,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <span id="card-ping-<?= $srv['id'] ?>" class="ping-none">—</span>
                     </div>
                     <?php if ($depName): ?>
-                    <span class="srv-dep-badge" title="Depends on: <?= htmlspecialchars($depName) ?>">↑ <?= htmlspecialchars($depName) ?></span>
+                    <span class="srv-dep-badge" title="<?= t('Depends on:') ?> <?= htmlspecialchars($depName) ?>">↑ <?= htmlspecialchars($depName) ?></span>
                     <?php endif; ?>
                 </div>
 
@@ -701,12 +712,12 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     $sshOk       = !$needsSsh || !empty($sshConfiguredMap[$srvIdCard]) || $wakeLabKeyReady;
                     $deployOk    = !empty($idleDeployedMap[$srvIdCard]);
                     $idleBlocked = !$sshOk || !$deployOk;
-                    $blockReason = $idleBlocked ? (!$sshOk ? 'Configure SSH first' : 'Deploy the script first') : '';
+                    $blockReason = $idleBlocked ? (!$sshOk ? t('Configure SSH first') : t('Deploy the script first')) : '';
                 ?>
                 <div class="card-quick-cfg" onclick="event.stopPropagation()">
                     <div class="card-quick-row">
                         <!-- Encendido -->
-                        <div class="quick-col" title="Scheduled boot<?= $schBt ? ': '.$schBt : '' ?>">
+                        <div class="quick-col" title="<?= t('Scheduled boot') ?><?= $schBt ? ': '.$schBt : '' ?>">
                             <label class="card-quick-item">
                                 <span class="quick-label" style="color:var(--green)">↑</span>
                                 <div class="form-check form-switch mb-0">
@@ -720,7 +731,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <span class="quick-time" style="<?= $schOn ? 'color:var(--green)' : 'opacity:.35' ?>"><?= $schBt ? htmlspecialchars($schBt) : '--:--' ?></span>
                         </div>
                         <!-- Apagado -->
-                        <div class="quick-col" title="Scheduled shutdown<?= $schSt ? ': '.$schSt : '' ?>">
+                        <div class="quick-col" title="<?= t('Scheduled shutdown') ?><?= $schSt ? ': '.$schSt : '' ?>">
                             <label class="card-quick-item">
                                 <span class="quick-label" style="color:var(--red)">↓</span>
                                 <div class="form-check form-switch mb-0">
@@ -736,7 +747,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <!-- Separador -->
                         <div class="quick-divider"></div>
                         <!-- Idle -->
-                        <div class="quick-col push-right" title="<?= $idleBlocked ? htmlspecialchars($blockReason) : 'Idle auto-shutdown' ?>">
+                        <div class="quick-col push-right" title="<?= $idleBlocked ? htmlspecialchars($blockReason) : t('Idle auto-shutdown') ?>">
                             <label class="card-quick-item">
                                 <span class="quick-label" style="<?= $idleBlocked ? 'color:var(--text-dim)' : '' ?>">IDLE</span>
                                 <div class="form-check form-switch mb-0">
@@ -813,7 +824,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 <div class="srv-tab-hdr-title"><?= htmlspecialchars($srv['hostname']) ?></div>
                                 <?php if ($srvUrl): ?>
                                 <a href="<?= htmlspecialchars($srvUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener"
-                                   class="srv-ext-link" title="Open interface" onclick="event.stopPropagation()">
+                                   class="srv-ext-link" title="<?= t('Open interface') ?>" onclick="event.stopPropagation()">
                                     <i class="bi bi-arrow-up-right"></i>
                                 </a>
                                 <?php endif; ?>
@@ -824,15 +835,15 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <div class="srv-hero-btns" id="srv-btns-<?= $id ?>">
                         <button class="btn btn-outline-success btn-sm" id="wol-btn-<?= $id ?>"
                                 onclick="confirmAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','wol')">
-                            <i class="bi bi-lightning-charge-fill me-1"></i>wake up
+                            <i class="bi bi-lightning-charge-fill me-1"></i><?= t('wake up') ?>
                         </button>
                         <button class="btn btn-outline-primary btn-sm" id="reboot-btn-<?= $id ?>"
                                 onclick="confirmAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','reboot')">
-                            <i class="bi bi-arrow-clockwise me-1"></i>reboot
+                            <i class="bi bi-arrow-clockwise me-1"></i><?= t('reboot') ?>
                         </button>
                         <button class="btn btn-outline-danger btn-sm"
                                 onclick="confirmAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','shutdown')">
-                            <i class="bi bi-power me-1"></i>shutdown
+                            <i class="bi bi-power me-1"></i><?= t('shutdown') ?>
                         </button>
                     </div>
                 </div>
@@ -841,7 +852,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="srv-hero-stats">
                     <div class="srv-hero-stats-left">
                         <span class="srv-stat-grp">
-                            <span class="srv-stat-label">Status</span>
+                            <span class="srv-stat-label"><?= t('Status') ?></span>
                             <span class="srv-stat-val" id="status-<?= $id ?>">—</span>
                         </span>
                         <?php if ($type !== 'generic'): ?>
@@ -856,13 +867,13 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <span class="srv-stat-val blue" id="ram-<?= $id ?>">—</span>
                             <?php if (in_array($type, ['pve', 'linux', 'windows'])): ?>
                             <span class="srv-stat-div"></span>
-                            <span class="srv-stat-label">Disk</span>
+                            <span class="srv-stat-label"><?= t('Disk') ?></span>
                             <span class="srv-stat-val blue" id="disk-<?= $id ?>">—</span>
                             <?php endif; ?>
                         </span>
                         <span class="srv-stat-div srv-metric-item"></span>
                         <span class="srv-stat-grp srv-metric-item">
-                            <span class="srv-stat-label">Uptime</span>
+                            <span class="srv-stat-label"><?= t('Uptime') ?></span>
                             <span class="srv-stat-val" id="uptime-<?= $id ?>">—</span>
                         </span>
                         <?php endif; ?>
@@ -889,7 +900,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <div class="accordion-body">
                         <div class="vm-filter-wrap">
                             <input type="text" id="vm-filter-<?= $id ?>" class="vm-filter"
-                                placeholder="filter by name or ID…"
+                                placeholder="<?= t('filter by name or ID…') ?>"
                                 oninput="filterVMs(<?= $id ?>, this.value)">
                         </div>
                         <div id="vm-list-<?= $id ?>" class="vm-grid">
@@ -910,7 +921,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <h2 class="accordion-header">
                     <button class="accordion-button" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-vms-<?= $id ?>">
-                        <span class="acc-dot" style="background:#58a6ff"></span>datastores &amp; tasks
+                        <span class="acc-dot" style="background:#58a6ff"></span><?= t('datastores & tasks') ?>
                         <span id="vm-summary-<?= $id ?>" style="font-size:10px;font-weight:400;color:var(--text-dim);margin-left:6px"></span>
                     </button>
                 </h2>
@@ -935,7 +946,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <button class="accordion-button" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-vms-<?= $id ?>">
                         <span class="acc-dot" style="background:#58a6ff"></span>
-                        Resources
+                        <?= t('Resources') ?>
                         <span id="vm-summary-<?= $id ?>" style="font-size:10px;font-weight:400;color:var(--text-dim);margin-left:6px"></span>
                     </button>
                 </h2>
@@ -960,7 +971,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <button class="accordion-button" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-omv-<?= $id ?>">
                         <span class="acc-dot" style="background:#ee7f00"></span>
-                        Filesystems &amp; disks
+                        <?= t('Filesystems & disks') ?>
                         <span id="omv-summary-<?= $id ?>" style="font-size:10px;font-weight:400;color:var(--text-dim);margin-left:6px"></span>
                     </button>
                 </h2>
@@ -991,7 +1002,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <h2 class="accordion-header">
                     <button class="accordion-button <?= (!$sch||!$sch['active'])?'collapsed':'' ?>" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-sch-<?= $id ?>">
-                        <span class="acc-dot" style="background:#d29922"></span>schedule boot / shutdown
+                        <span class="acc-dot" style="background:#d29922"></span><?= t('schedule boot / shutdown') ?>
                         <?php if ($isVm): ?><span style="font-size:10px;color:var(--blue);margin-left:6px;font-weight:400">· VM #<?= intval($srv['proxmox_vmid']) ?> via API</span><?php endif; ?>
                     </button>
                 </h2>
@@ -1017,7 +1028,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
                                         <div style="display:flex;align-items:center;gap:6px">
                                             <i class="bi bi-sunrise-fill" style="color:var(--green);font-size:13px"></i>
-                                            <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green)">Boot</span>
+                                            <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green)"><?= t('Boot') ?></span>
                                             <?php if ($displayTimezone && $displayTimezone !== $serverTimezone): ?>
                                             <span id="sch-tz-badge-<?= $id ?>" style="font-size:10px;color:var(--blue);background:var(--blue-bg);padding:1px 6px;border-radius:20px;border:1px solid var(--blue-bdr)"><?= htmlspecialchars($displayTimezone) ?></span>
                                             <?php endif; ?>
@@ -1041,7 +1052,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <div id="boot-row-<?= $id ?>" style="display:<?= $isActive ? '' : 'none' ?>">
                                         <?= timePair('boot_'.$id, $bootDisp, 'form-select sch-time-select', 'width:64px') ?>
                                     </div>
-                                    <div id="boot-row-off-<?= $id ?>" style="display:<?= $isActive ? 'none' : '' ?>;font-size:11px;color:var(--text-dim)">disabled</div>
+                                    <div id="boot-row-off-<?= $id ?>" style="display:<?= $isActive ? 'none' : '' ?>;font-size:11px;color:var(--text-dim)"><?= t('disabled') ?></div>
                                 </div>
 
                                 <!-- Separador -->
@@ -1052,7 +1063,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
                                         <div style="display:flex;align-items:center;gap:6px">
                                             <i class="bi bi-moon-fill" style="color:var(--red);font-size:12px"></i>
-                                            <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red)">Shutdown</span>
+                                            <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red)"><?= t('Shutdown') ?></span>
                                         </div>
                                         <div class="form-check form-switch mb-0" style="padding:0">
                                             <input class="form-check-input" type="checkbox" role="switch" style="width:28px;height:15px;margin:0"
@@ -1072,7 +1083,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <div id="shut-row-<?= $id ?>" style="display:<?= $hasShutdown ? '' : 'none' ?>">
                                         <?= timePair('shut_'.$id, $shutDisp, 'form-select sch-time-select', 'width:64px') ?>
                                     </div>
-                                    <div id="shut-row-off-<?= $id ?>" style="display:<?= $hasShutdown ? 'none' : '' ?>;font-size:11px;color:var(--text-dim)">disabled</div>
+                                    <div id="shut-row-off-<?= $id ?>" style="display:<?= $hasShutdown ? 'none' : '' ?>;font-size:11px;color:var(--text-dim)"><?= t('disabled') ?></div>
                                 </div>
                             </div>
 
@@ -1089,7 +1100,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 </div>
                                 <!-- Días (derecha, flex-grow) -->
                                 <div style="display:flex;align-items:center;gap:5px;flex:1;justify-content:flex-end">
-                                    <span style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);white-space:nowrap">Days</span>
+                                    <span style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);white-space:nowrap"><?= t('Days') ?></span>
                                     <div style="display:flex;gap:3px" id="days-<?= $id ?>">
                                         <?php foreach($DAYS_LABELS as $key=>$lbl): ?>
                                         <button type="button" class="day-btn <?= in_array($key,$days)?'on':'' ?>" data-day="<?= $key ?>"
@@ -1104,7 +1115,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <!-- Shutdown Guard — dentro del schedule -->
                             <div style="padding:0 16px 14px">
                                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                                    <span style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim)">Shutdown Guard</span>
+                                    <span style="font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim)"><?= t('Shutdown Guard') ?></span>
                                     <div class="form-check form-switch mb-0">
                                         <input class="form-check-input" type="checkbox" role="switch" id="guard-enabled-<?= $id ?>"
                                             onchange="onGuardEnabledChange(<?= $id ?>,this.checked)">
@@ -1112,12 +1123,12 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 </div>
                                 <div id="guard-body-<?= $id ?>" style="display:none">
                                     <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;line-height:1.4">
-                                        Verify the server is not in use before shutdown. If active, retry after the configured interval.
+                                        <?= t('Verify the server is not in use before shutdown. If active, retry after the configured interval.') ?>
                                     </div>
                                     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
                                         <label class="det-row" style="margin:0">
                                             <input type="checkbox" class="form-check-input" id="guard-ssh-<?= $id ?>" onchange="saveGuards(<?= $id ?>)">
-                                            <span class="det-label">SSH sessions</span>
+                                            <span class="det-label"><?= t('SSH sessions') ?></span>
                                         </label>
                                         <label class="det-row" style="margin:0">
                                             <input type="checkbox" class="form-check-input" id="guard-smb-<?= $id ?>" onchange="saveGuards(<?= $id ?>)">
@@ -1136,7 +1147,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         <?php if ($type === 'truenas'): ?>
                                         <label class="det-row" style="margin:0">
                                             <input type="checkbox" class="form-check-input" id="guard-truenas-<?= $id ?>" onchange="saveGuards(<?= $id ?>)">
-                                            <span class="det-label">TrueNAS tasks</span>
+                                            <span class="det-label"><?= t('TrueNAS tasks') ?></span>
                                         </label>
                                         <?php endif; ?>
                                         <?php if (in_array($type, ['pbs','pve'])): ?>
@@ -1149,18 +1160,18 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <!-- Aviso apps no configurado para guard -->
                                     <div id="apps-warn-guard-<?= $id ?>" style="display:none;align-items:center;gap:4px;font-size:10px;color:var(--amber);margin-bottom:6px">
                                         <i class="bi bi-exclamation-triangle-fill" style="font-size:10px"></i>
-                                        Host not configured —
-                                        <a href="#" style="color:var(--amber);text-decoration:underline" onclick="openAppsSection(<?= $id ?>);return false">set up in Apps ↗</a>
+                                        <?= t('Host not configured —') ?>
+                                        <a href="#" style="color:var(--amber);text-decoration:underline" onclick="openAppsSection(<?= $id ?>);return false"><?= t('set up in Apps ↗') ?></a>
                                     </div>
                                     <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
                                         <div style="display:flex;align-items:center;gap:6px">
-                                            <span style="font-size:10px;color:var(--text-dim)">Retry every</span>
+                                            <span style="font-size:10px;color:var(--text-dim)"><?= t('Retry every') ?></span>
                                             <input type="number" min="1" max="240" class="form-control" style="width:64px;font-size:11px;padding:2px 6px;height:auto"
                                                 id="guard-retry-min-<?= $id ?>" value="15" onchange="saveGuards(<?= $id ?>)">
-                                            <span style="font-size:10px;color:var(--text-dim)">min</span>
+                                            <span style="font-size:10px;color:var(--text-dim)"><?= t('min') ?></span>
                                         </div>
                                         <div style="display:flex;align-items:center;gap:6px">
-                                            <span style="font-size:10px;color:var(--text-dim)">Max retries</span>
+                                            <span style="font-size:10px;color:var(--text-dim)"><?= t('Max retries') ?></span>
                                             <input type="number" min="0" max="99" class="form-control" style="width:56px;font-size:11px;padding:2px 6px;height:auto"
                                                 id="guard-max-<?= $id ?>" value="0" onchange="saveGuards(<?= $id ?>)">
                                             <span style="font-size:10px;color:var(--text-dim)">(0 = ∞)</span>
@@ -1172,10 +1183,10 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
                                                 <div style="display:flex;align-items:center;gap:5px">
                                                     <i class="bi bi-shield-exclamation" style="color:var(--amber);font-size:12px"></i>
-                                                    <span style="font-size:10px;font-weight:700;color:var(--amber)">Guard retry pending</span>
+                                                    <span style="font-size:10px;font-weight:700;color:var(--amber)"><?= t('Guard retry pending') ?></span>
                                                 </div>
                                                 <button type="button" class="btn btn-link btn-sm" style="font-size:10px;color:var(--text-dim);padding:0;line-height:1"
-                                                    onclick="clearGuardRetry(<?= $id ?>)">clear</button>
+                                                    onclick="clearGuardRetry(<?= $id ?>)"><?= t('clear') ?></button>
                                             </div>
                                             <div id="guard-pending-reason-<?= $id ?>" style="font-size:10px;color:var(--text-muted);margin-top:4px"></div>
                                         </div>
@@ -1213,7 +1224,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <div class="accordion-body">
                         <div data-autosave-idl="<?= $id ?>">
                             <div class="toggle-row mt-2">
-                                <label class="form-label mb-0" for="idle-toggle-<?= $id ?>">Script active</label>
+                                <label class="form-label mb-0" for="idle-toggle-<?= $id ?>"><?= t('Script active') ?></label>
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" role="switch"
                                         id="idle-toggle-<?= $id ?>" <?= ($idl&&$idl['active'])?'checked':'' ?>
@@ -1222,12 +1233,12 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             </div>
                             <hr>
                             <div class="slider-row">
-                                <span class="slider-label">Idle limit (min)</span>
+                                <span class="slider-label"><?= t('Idle limit (min)') ?></span>
                                 <input type="range" min="5" max="120" step="5" value="<?= $idleLimitMin ?>" id="idle-limit-<?= $id ?>" oninput="this.nextElementSibling.textContent=this.value+' min'">
                                 <span class="slider-val"><?= $idleLimitMin ?> min</span>
                             </div>
                             <hr>
-                            <div class="sec-mini">activity detectors</div>
+                            <div class="sec-mini"><?= t('activity detectors') ?></div>
 
                             <!-- Grid 2 col para detectores simples -->
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-bottom:4px">
@@ -1239,7 +1250,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <?php endif; ?>
                             <div class="det-row" style="margin:0">
                                 <input type="checkbox" class="form-check-input" id="det-ssh-<?= $id ?>" <?= !empty($det['ssh'])?'checked':'' ?>>
-                                <span class="det-label">SSH sessions active</span>
+                                <span class="det-label"><?= t('SSH sessions active') ?></span>
                             </div>
                             <?php if ($type !== 'pbs'): ?>
                             <div class="det-row" style="margin:0">
@@ -1256,7 +1267,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="det-row" style="margin:0">
                                 <input type="checkbox" class="form-check-input" id="det-pbs-<?= $id ?>" <?= !empty($det['pbs'])?'checked':'' ?>
                                     onchange="document.getElementById('pbs-postbackup-row-<?= $id ?>').style.display=this.checked?'':'none'">
-                                <span class="det-label">Active backup tasks <span style="font-size:9px;color:var(--text-dim)">(local)</span></span>
+                                <span class="det-label"><?= t('Active backup tasks') ?> <span style="font-size:9px;color:var(--text-dim)">(<?= t('local') ?>)</span></span>
                             </div>
                             <input type="hidden" id="det-smb-<?= $id ?>"     value="">
                             <input type="hidden" id="det-jellyfin-<?= $id ?>" value="">
@@ -1268,15 +1279,15 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <?php $showIdleWarn = ($type!=='pbs') && (!empty($det['jellyfin'])||!empty($det['qbit'])) && empty($prms['jellyfin']['host']) && empty($prms['qbit']['host']); ?>
                             <div id="apps-warn-idle-<?= $id ?>" style="<?= $showIdleWarn?'display:flex':'display:none' ?>;align-items:center;gap:4px;font-size:10px;color:var(--amber);margin-bottom:6px">
                                 <i class="bi bi-exclamation-triangle-fill" style="font-size:10px"></i>
-                                Host not configured —
-                                <a href="#" style="color:var(--amber);text-decoration:underline" onclick="openAppsSection(<?= $id ?>);return false">set up in Apps ↑</a>
+                                <?= t('Host not configured —') ?>
+                                <a href="#" style="color:var(--amber);text-decoration:underline" onclick="openAppsSection(<?= $id ?>);return false"><?= t('set up in Apps ↑') ?></a>
                             </div>
 
                             <!-- CPU: full width con slider inline -->
                             <div class="det-row" style="flex-wrap:nowrap;gap:8px;align-items:center">
                                 <input type="checkbox" class="form-check-input" id="det-cpu-<?= $id ?>" <?= !empty($det['cpu'])?'checked':'' ?>
                                     onchange="const s=document.getElementById('idle-cpu-<?= $id ?>');s.disabled=!this.checked;s.style.opacity=this.checked?'1':'.4'">
-                                <span class="det-label" style="white-space:nowrap">CPU &gt; threshold</span>
+                                <span class="det-label" style="white-space:nowrap"><?= t('CPU > threshold') ?></span>
                                 <input type="range" min="5" max="80" step="1" value="<?= $cpuThresh ?>" id="idle-cpu-<?= $id ?>"
                                     style="flex:1;min-width:0;opacity:<?= empty($det['cpu']) ? '.4' : '1' ?>"
                                     <?= empty($det['cpu']) ? 'disabled' : '' ?>
@@ -1297,7 +1308,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="det-row" id="pbs-postbackup-row-<?= $id ?>" style="<?= !empty($det['pbs'])?'':'display:none' ?>">
                                 <input type="checkbox" class="form-check-input" id="pbs-postbackup-<?= $id ?>" <?= $pbsPostbackup ? 'checked' : '' ?>
                                     onchange="fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set_pbs_postbackup',server_id:<?= $id ?>,value:this.checked?1:0})})">
-                                <span class="det-label" style="padding-left:1rem">↳ Shutdown when backup finishes <span style="font-size:9px;color:var(--text-dim)">(without waiting for idle)</span></span>
+                                <span class="det-label" style="padding-left:1rem">↳ <?= t('Shutdown when backup finishes') ?> <span style="font-size:9px;color:var(--text-dim)">(<?= t('without waiting for idle') ?>)</span></span>
                             </div>
                             <input type="hidden" id="prm-pbs-host-<?= $id ?>" value="localhost">
                             <input type="hidden" id="prm-pbs-port-<?= $id ?>" value="8007">
@@ -1305,10 +1316,10 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <!-- PVE: PBS externo (full width con parámetros) -->
                             <div class="det-row">
                                 <input type="checkbox" class="form-check-input" id="det-pbs-<?= $id ?>" <?= !empty($det['pbs'])?'checked':'' ?>>
-                                <span class="det-label">PBS job active <span style="font-size:9px;color:var(--text-dim)">(external server)</span></span>
+                                <span class="det-label"><?= t('PBS job active') ?> <span style="font-size:9px;color:var(--text-dim)">(<?= t('external server') ?>)</span></span>
                                 <div class="det-params">
-                                    <span class="det-param-label">host</span><input class="form-control det-host" id="prm-pbs-host-<?= $id ?>" value="<?= htmlspecialchars(($prms['pbs']['host']??'')==='localhost'?'':($prms['pbs']['host']??'')) ?>" placeholder="192.168.x.x">
-                                    <span class="det-param-label">port</span><input class="form-control port" id="prm-pbs-port-<?= $id ?>" value="<?= htmlspecialchars($prms['pbs']['port']??'8007') ?>">
+                                    <span class="det-param-label"><?= t('host') ?></span><input class="form-control det-host" id="prm-pbs-host-<?= $id ?>" value="<?= htmlspecialchars(($prms['pbs']['host']??'')==='localhost'?'':($prms['pbs']['host']??'')) ?>" placeholder="192.168.x.x">
+                                    <span class="det-param-label"><?= t('port') ?></span><input class="form-control port" id="prm-pbs-port-<?= $id ?>" value="<?= htmlspecialchars($prms['pbs']['port']??'8007') ?>">
                                 </div>
                             </div>
                             <?php else: /* TrueNAS y otros: sin detector PBS */ ?>
@@ -1318,7 +1329,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <?php endif; ?>
 
                             <div style="margin-top:12px">
-                                <button type="button" id="deploy-btn-<?= $id ?>" class="btn btn-outline-success btn-sm w-100" onclick="deployIdle(<?= $id ?>,this)">→ Deploy SSH</button>
+                                <button type="button" id="deploy-btn-<?= $id ?>" class="btn btn-outline-success btn-sm w-100" onclick="deployIdle(<?= $id ?>,this)">→ <?= t('Deploy SSH') ?></button>
                             </div>
                         </div>
                         <div id="script-output-<?= $id ?>"></div>
@@ -1331,7 +1342,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
             <div class="accordion-item">
                 <h2 class="accordion-header">
                     <button class="accordion-button collapsed" type="button" disabled style="opacity:.5;cursor:default">
-                        <span class="acc-dot" style="background:#555"></span>idle script <span style="font-size:.75rem;margin-left:6px;font-weight:400;color:var(--text-dim)">(not available on Windows)</span>
+                        <span class="acc-dot" style="background:#555"></span><?= t('idle script') ?> <span style="font-size:.75rem;margin-left:6px;font-weight:400;color:var(--text-dim)">(<?= t('not available on Windows') ?>)</span>
                     </button>
                 </h2>
             </div>
@@ -1348,7 +1359,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <h2 class="accordion-header">
                     <button class="accordion-button collapsed" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-cfg-<?= $id ?>">
-                        <span class="acc-dot" style="background:#8b949e"></span>general configuration
+                        <span class="acc-dot" style="background:#8b949e"></span><?= t('general configuration') ?>
                     </button>
                 </h2>
                 <div id="acc-cfg-<?= $id ?>" class="accordion-collapse collapse">
@@ -1360,9 +1371,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="col-lg-6 cfg-col">
 
                                 <div class="cfg-section">
-                                    <div class="cfg-section-title">identity</div>
-                                    <div class="form-row"><span class="form-label">Hostname</span><input id="hn_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($srv['hostname']) ?>"></div>
-                                    <div class="form-row"><span class="form-label">Web access URL</span><input id="url_<?= $id ?>" class="form-control" value="<?= htmlspecialchars(preg_replace('/^https?:\/\//i','', $srv['url'] ?? '')) ?>" placeholder="192.168.1.10:8006 o dominio"></div>
+                                    <div class="cfg-section-title"><?= t('identity') ?></div>
+                                    <div class="form-row"><span class="form-label"><?= t('Hostname') ?></span><input id="hn_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($srv['hostname']) ?>"></div>
+                                    <div class="form-row"><span class="form-label"><?= t('Web access URL') ?></span><input id="url_<?= $id ?>" class="form-control" value="<?= htmlspecialchars(preg_replace('/^https?:\/\//i','', $srv['url'] ?? '')) ?>" placeholder="192.168.1.10:8006 o dominio"></div>
                                     <input type="hidden" id="not_<?= $id ?>" value="<?= htmlspecialchars($srv['notes']??'') ?>">
                                     <div class="type-picker type-picker-sm" id="edit-type-picker-<?= $id ?>" style="margin-top:10px">
                                         <?php foreach ($HYP_LABELS as $hk => $hv): ?>
@@ -1374,7 +1385,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     </div>
                                     <input type="hidden" id="hyp_<?= $id ?>" value="<?= htmlspecialchars($type) ?>">
                                     <div class="form-row" style="margin-top:8px">
-                                        <span class="form-label">Has API</span>
+                                        <span class="form-label"><?= t('Has API') ?></span>
                                         <div class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="api_toggle_<?= $id ?>" role="switch"
                                                 <?= $srv['api_enabled'] ? 'checked' : '' ?>
@@ -1385,17 +1396,17 @@ $npmWpToken  = $_wpTokenRow ?: '';
 
                                 <!-- Notificaciones por host -->
                                 <div class="cfg-section">
-                                    <div class="cfg-section-title">notifications</div>
+                                    <div class="cfg-section-title"><?= t('notifications') ?></div>
                                     <?php
                                     $hostNotifyDefs = [
-                                        'server_down'   => ['#f85149', 'Server offline',         'When host stops responding to ping'],
-                                        'server_up'     => ['#3fb950', 'Server online',          'When host comes back online'],
-                                        'schedule'      => ['#e3b341', 'Schedule executed',      'Automatic boot or shutdown by schedule'],
-                                        'idle'          => ['#79c0ff', 'Idle shutdown',          'Shutdown due to detected inactivity'],
-                                        'wake_timeout'  => ['#f78166', 'Host didn\'t boot',      'Wake Proxy exhausted the boot timeout'],
-                                        'guest_unknown' => ['#8b949e', 'Guest in unknown state', 'VM or LXC in unknown state'],
-                                        'error'         => ['#d29922', 'Errors',                 'Failures in scripts, SSH, hypervisor APIs'],
-                                        'ups'           => ['#f0a500', 'UPS events',             'Power lost/restored, low battery, managed shutdowns'],
+                                        'server_down'   => ['#f85149', t('Server offline'),         t('When host stops responding to ping')],
+                                        'server_up'     => ['#3fb950', t('Server online'),          t('When host comes back online')],
+                                        'schedule'      => ['#e3b341', t('Schedule executed'),      t('Automatic boot or shutdown by schedule')],
+                                        'idle'          => ['#79c0ff', t('Idle shutdown'),          t('Shutdown due to detected inactivity')],
+                                        'wake_timeout'  => ['#f78166', t('Host didn\'t boot'),      t('Wake Proxy exhausted the boot timeout')],
+                                        'guest_unknown' => ['#8b949e', t('Guest in unknown state'), t('VM or LXC in unknown state')],
+                                        'error'         => ['#d29922', t('Errors'),                 t('Failures in scripts, SSH, hypervisor APIs')],
+                                        'ups'           => ['#f0a500', t('UPS events'),             t('Power lost/restored, low battery, managed shutdowns')],
                                     ];
                                     ?>
                                     <div class="host-nevt-grid">
@@ -1425,9 +1436,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <div class="col-lg-6 cfg-col">
 
                                 <div class="cfg-section">
-                                    <div class="cfg-section-title">network</div>
+                                    <div class="cfg-section-title"><?= t('network') ?></div>
                                     <div class="form-row">
-                                        <span class="form-label">Is VM</span>
+                                        <span class="form-label"><?= t('Is VM') ?></span>
                                         <div class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="is_vm_<?= $id ?>" role="switch"
                                                 <?= $isVm ? 'checked' : '' ?>
@@ -1438,7 +1449,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         <div class="form-row">
                                             <span class="form-label">Proxmox</span>
                                             <select id="pve_srv_<?= $id ?>" class="form-select">
-                                                <option value="">— select —</option>
+                                                <option value="">— <?= t('select') ?> —</option>
                                                 <?php foreach ($servers as $s): if ($s['hypervisor_type'] !== 'pve') continue; ?>
                                                 <option value="<?= $s['id'] ?>" <?= intval($srv['proxmox_server_id'] ?? 0) === (int)$s['id'] ? 'selected' : '' ?>>
                                                     <?= htmlspecialchars($s['hostname'], ENT_QUOTES) ?>
@@ -1452,9 +1463,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                                 value="<?= intval($srv['proxmox_vmid'] ?? 0) ?: '' ?>" placeholder="100">
                                         </div>
                                         <div class="form-row">
-                                            <span class="form-label">Depends on <span class="cfg-hint-icon" title="WakeLab boots this host first if it's offline">ℹ</span></span>
+                                            <span class="form-label"><?= t('Depends on') ?> <span class="cfg-hint-icon" title="<?= t("WakeLab boots this host first if it's offline") ?>">ℹ</span></span>
                                             <select id="dep_<?= $id ?>" class="form-select" style="max-width:160px">
-                                                <option value="">— none —</option>
+                                                <option value="">— <?= t('none') ?> —</option>
                                                 <?php foreach ($servers as $s): if ($s['id'] === $id) continue; ?>
                                                 <option value="<?= $s['id'] ?>" <?= intval($srv['depends_on_server_id'] ?? 0) === (int)$s['id'] ? 'selected' : '' ?>>
                                                     <?= htmlspecialchars($s['hostname'], ENT_QUOTES) ?>
@@ -1464,10 +1475,10 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         </div>
                                     </div>
                                     <div id="mac-row-<?= $id ?>" <?= $isVm ? 'style="display:none"' : '' ?>>
-                                        <div class="form-row"><span class="form-label">MAC <span class="fmodal-label-hint">WoL — comma-separated for multiple</span></span><input id="mac_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($srv['mac']) ?>" placeholder="AA:BB:CC:DD:EE:FF"></div>
+                                        <div class="form-row"><span class="form-label">MAC <span class="fmodal-label-hint"><?= t('WoL — comma-separated for multiple') ?></span></span><input id="mac_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($srv['mac']) ?>" placeholder="AA:BB:CC:DD:EE:FF"></div>
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Shutdown timeout <span class="fmodal-label-hint">seconds</span></span>
+                                        <span class="form-label"><?= t('Shutdown timeout') ?> <span class="fmodal-label-hint"><?= t('seconds') ?></span></span>
                                         <input id="shut_timeout_<?= $id ?>" type="number" min="30" max="600" class="form-control" style="width:90px"
                                             value="<?= $shutdownTimeoutMap[$id] ?? 90 ?>"
                                             onchange="_debounce('shut_timeout_<?= $id ?>',()=>saveShutdownTimeout(<?= $id ?>),0)">
@@ -1478,7 +1489,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 <div class="cfg-section">
                                     <div class="cfg-section-title">UPS</div>
                                     <div class="form-row">
-                                        <span class="form-label">Managed by UPS</span>
+                                        <span class="form-label"><?= t('Managed by UPS') ?></span>
                                         <div class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="ups_managed_<?= $id ?>"
                                                 <?= intval($srv['ups_managed'] ?? 0) ? 'checked' : '' ?>
@@ -1486,14 +1497,14 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         </div>
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Shutdown priority <span class="fmodal-label-hint">lower = first</span></span>
+                                        <span class="form-label"><?= t('Shutdown priority') ?> <span class="fmodal-label-hint"><?= t('lower = first') ?></span></span>
                                         <input type="number" min="1" max="99" class="form-control" style="width:80px"
                                             id="ups_priority_<?= $id ?>"
                                             value="<?= intval($srv['ups_priority'] ?? 10) ?>"
                                             onchange="saveUpsSettings(<?= $id ?>)">
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Ignore global delay <span class="fmodal-label-hint">shutdown immediately on battery</span></span>
+                                        <span class="form-label"><?= t('Ignore global delay') ?> <span class="fmodal-label-hint"><?= t('shutdown immediately on battery') ?></span></span>
                                         <div class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="ups_ignore_delay_<?= $id ?>"
                                                 <?= intval($srv['ups_ignore_delay'] ?? 0) ? 'checked' : '' ?>
@@ -1501,7 +1512,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         </div>
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Last resort <span class="fmodal-label-hint">skip shutdown if this server is the only one online</span></span>
+                                        <span class="form-label"><?= t('Last resort') ?> <span class="fmodal-label-hint"><?= t('skip shutdown if this server is the only one online') ?></span></span>
                                         <div class="form-check form-switch mb-0">
                                             <input class="form-check-input" type="checkbox" id="ups_last_resort_<?= $id ?>"
                                                 <?= intval($srv['ups_last_resort'] ?? 0) ? 'checked' : '' ?>
@@ -1514,7 +1525,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 <?php if (!in_array($type, ['pbs'])): ?>
                                 <div class="cfg-section">
                                     <div class="cfg-section-title">apps</div>
-                                    <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;line-height:1.4">Connection params shared by idle detector and shutdown guard.</div>
+                                    <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;line-height:1.4"><?= t('Connection params shared by idle detector and shutdown guard.') ?></div>
                                     <div class="det-row">
                                         <span class="det-label" style="min-width:80px;font-weight:600">Jellyfin</span>
                                         <div class="det-params">
@@ -1563,9 +1574,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <?php if ($tok && !empty($tok['token_secret'])): ?>
                                     <div class="cfg-section" id="token-configured-<?= $id ?>">
                                         <div style="display:flex;align-items:center;justify-content:space-between">
-                                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> API Token configured</span>
+                                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> <?= t('API Token configured') ?></span>
                                             <button type="button" class="btn btn-link btn-sm" style="font-size:10px;color:var(--text-dim);padding:0"
-                                                onclick="tokenReconfigure(<?= $id ?>)">reconfigure</button>
+                                                onclick="tokenReconfigure(<?= $id ?>)"><?= t('reconfigure') ?></button>
                                         </div>
                                         <input type="hidden" id="apu_<?= $id ?>" value="<?= htmlspecialchars($tok['api_user']??'root@pam') ?>">
                                         <input type="hidden" id="tid_<?= $id ?>" value="<?= htmlspecialchars($tok['token_id']??'panel') ?>">
@@ -1576,7 +1587,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         <div class="cfg-section-title">token <?= $hypLabel ?></div>
                                         <div class="cfg-hint">
                                             <span class="cfg-hint-icon">ℹ</span>
-                                            <span><?= $type==='pve' ? 'Datacenter → API Tokens → Add, no Privilege Separation' : 'Configuration → User Management → API Tokens' ?>. User <code>root@pam</code>, ID <code>panel</code></span>
+                                            <span><?= $type==='pve' ? t('Datacenter → API Tokens → Add, no Privilege Separation') : t('Configuration → User Management → API Tokens') ?>. <?= t('User') ?> <code>root@pam</code>, <?= t('ID') ?> <code>panel</code></span>
                                         </div>
                                         <div class="form-row"><span class="form-label">User</span><input id="apu_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($tok['api_user']??'root@pam') ?>"></div>
                                         <div class="form-row"><span class="form-label">Token ID</span><input id="tid_<?= $id ?>" class="form-control" value="<?= htmlspecialchars($tok['token_id']??'panel') ?>"></div>
@@ -1589,9 +1600,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <?php if ($tok && !empty($tok['token_secret'])): ?>
                                     <div class="cfg-section" id="token-configured-<?= $id ?>">
                                         <div style="display:flex;align-items:center;justify-content:space-between">
-                                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> API Key configured</span>
+                                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> <?= t('API Key configured') ?></span>
                                             <button type="button" class="btn btn-link btn-sm" style="font-size:10px;color:var(--text-dim);padding:0"
-                                                onclick="tokenReconfigure(<?= $id ?>)">reconfigure</button>
+                                                onclick="tokenReconfigure(<?= $id ?>)"><?= t('reconfigure') ?></button>
                                         </div>
                                         <input type="hidden" id="apu_<?= $id ?>" value="truenas">
                                         <input type="hidden" id="tid_<?= $id ?>" value="apikey">
@@ -1640,15 +1651,15 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 <?php $sshAlreadyOk = !empty($sshKeyOkMap[$id]) || !empty($idleDeployedMap[$id]); ?>
                                 <div class="cfg-section" id="ssh-authorized-<?= $id ?>" <?= $sshAlreadyOk ? '' : 'style="display:none"' ?>>
                                     <div style="display:flex;align-items:center;justify-content:space-between">
-                                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> SSH access authorized</span>
+                                        <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green)"><i class="bi bi-check-circle-fill"></i> <?= t('SSH access authorized') ?></span>
                                         <button type="button" class="btn btn-link btn-sm" style="font-size:10px;color:var(--text-dim);padding:0"
-                                            onclick="sshAuthorizeReset(<?= $id ?>)">reconfigure</button>
+                                            onclick="sshAuthorizeReset(<?= $id ?>)"><?= t('reconfigure') ?></button>
                                     </div>
                                 </div>
                                 <div class="cfg-section" id="ssh-authorize-<?= $id ?>" <?= $sshAlreadyOk ? 'style="display:none"' : '' ?>>
                                     <div class="cfg-section-title">ssh key <span style="font-size:9px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text-dim)">(authorize access from WakeLab)</span></div>
                                     <?php if ($type === 'truenas'): ?>
-                                    <div class="cfg-hint"><span class="cfg-hint-icon">ℹ</span><span>WakeLab installs the key via TrueNAS API automatically. No password needed.</span></div>
+                                    <div class="cfg-hint"><span class="cfg-hint-icon">ℹ</span><span><?= t('WakeLab installs the key via TrueNAS API automatically. No password needed.') ?></span></div>
                                     <?php elseif ($type === 'windows'):
                                         $winKey = $wakeLabKeyReady ? htmlspecialchars($wakeLabPubKey, ENT_QUOTES) : 'PASTE_KEY_HERE';
                                         $winCmd1 = 'New-Item "$env:ProgramData\ssh\administrators_authorized_keys" -ItemType File -Force | Out-Null';
@@ -1658,46 +1669,46 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                         $winCmd5 = 'Restart-Service sshd';
                                     ?>
                                     <?php if (!$wakeLabKeyReady): ?>
-                                    <div class="cfg-hint" style="margin-bottom:10px"><span class="cfg-hint-icon">⚠</span><span style="color:var(--orange)">SSH key not generated yet. Go to <b>Settings → SSH Keys</b> and generate it first.</span></div>
+                                    <div class="cfg-hint" style="margin-bottom:10px"><span class="cfg-hint-icon">⚠</span><span style="color:var(--orange)"><?= t('SSH key not generated yet. Go to') ?> <b><?= t('Settings → SSH Keys') ?></b> <?= t('and generate it first.') ?></span></div>
                                     <?php endif; ?>
 
 
                                     <div style="font-size:11px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">
-                                        Step 1 — Run in PowerShell (Admin) on this PC
+                                        <?= t('Step 1 — Run in PowerShell (Admin) on this PC') ?>
                                     </div>
-                                    <?= winCmd('1. Create the authorized keys file', $winCmd1, (string)$id) ?>
-                                    <?= winCmd('2. Add WakeLab\'s public key', $winCmd2, (string)$id) ?>
-                                    <?= winCmd('3. Fix permissions (works on any Windows language)', $winCmd3, (string)$id) ?>
-                                    <?= winCmd('4. Enable public key authentication', $winCmd4, (string)$id) ?>
-                                    <?= winCmd('5. Restart SSH service', $winCmd5, (string)$id) ?>
+                                    <?= winCmd(t('1. Create the authorized keys file'), $winCmd1, (string)$id) ?>
+                                    <?= winCmd(t('2. Add WakeLab\'s public key'), $winCmd2, (string)$id) ?>
+                                    <?= winCmd(t('3. Fix permissions (works on any Windows language)'), $winCmd3, (string)$id) ?>
+                                    <?= winCmd(t('4. Enable public key authentication'), $winCmd4, (string)$id) ?>
+                                    <?= winCmd(t('5. Restart SSH service'), $winCmd5, (string)$id) ?>
 
                                     <div style="font-size:11px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;margin-top:12px;margin-bottom:6px">
-                                        Step 2 — SSH user &amp; test
+                                        <?= t('Step 2 — SSH user &amp; test') ?>
                                     </div>
                                     <div class="cfg-hint" style="margin-bottom:8px"><span class="cfg-hint-icon">ℹ</span><span>
-                                        Enter your Windows username. Run <code>$env:USERNAME</code> in PowerShell if unsure.
+                                        <?= t('Enter your Windows username. Run') ?> <code>$env:USERNAME</code> <?= t('in PowerShell if unsure.') ?>
                                     </span></div>
                                     <div class="form-row">
-                                        <span class="form-label">SSH User</span>
+                                        <span class="form-label"><?= t('SSH User') ?></span>
                                         <input id="auth_user_<?= $id ?>" class="form-control" value="Administrator" placeholder="Administrator" style="max-width:160px">
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">SSH Port</span>
+                                        <span class="form-label"><?= t('SSH Port') ?></span>
                                         <input id="auth_port_<?= $id ?>" class="form-control" type="number" value="22" style="max-width:80px">
                                     </div>
                                     <?php else: ?>
-                                    <div class="cfg-hint"><span class="cfg-hint-icon">ℹ</span><span>Enter the root password <b>one time only</b> so WakeLab can add its public key to the server. You can delete the password afterwards.</span></div>
+                                    <div class="cfg-hint"><span class="cfg-hint-icon">ℹ</span><span><?= t('Enter the root password') ?> <b><?= t('one time only') ?></b> <?= t('so WakeLab can add its public key to the server. You can delete the password afterwards.') ?></span></div>
                                     <div class="form-row">
-                                        <span class="form-label">User</span>
+                                        <span class="form-label"><?= t('User') ?></span>
                                         <input id="auth_user_<?= $id ?>" class="form-control" value="root" style="max-width:110px">
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Port</span>
+                                        <span class="form-label"><?= t('Port') ?></span>
                                         <input id="auth_port_<?= $id ?>" class="form-control" type="number" value="22" style="max-width:80px">
                                     </div>
                                     <div class="form-row">
-                                        <span class="form-label">Password</span>
-                                        <input id="auth_pass_<?= $id ?>" class="form-control" type="password" placeholder="root password (once)" autocomplete="new-password">
+                                        <span class="form-label"><?= t('Password') ?></span>
+                                        <input id="auth_pass_<?= $id ?>" class="form-control" type="password" placeholder="<?= t('root password (once)') ?>" autocomplete="new-password">
                                     </div>
                                     <?php endif; ?>
                                     <?php if ($type === 'windows'): ?>
@@ -1719,11 +1730,11 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <!-- Footer: acciones -->
                         <div class="cfg-footer">
                             <div style="display:flex;gap:6px;align-items:center">
-                                <button type="submit" class="btn btn-success btn-sm">save</button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="testConnection(<?= $id ?>)">test</button>
+                                <button type="submit" class="btn btn-success btn-sm"><?= t('save') ?></button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="testConnection(<?= $id ?>)"><?= t('test') ?></button>
                             </div>
                             <button type="button" class="btn btn-outline-danger btn-sm"
-                                onclick="confirmDeleteServer(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>')">delete</button>
+                                onclick="confirmDeleteServer(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>')"><?= t('delete') ?></button>
                         </div>
                         <div id="test-steps-<?= $id ?>" style="margin-top:8px"></div>
                         </form>
@@ -1741,24 +1752,24 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <button class="accordion-button collapsed" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-logs-<?= $id ?>"
                             onclick="loadServerLogs(<?= $id ?>)">
-                        <span class="acc-dot" style="background:#484f58"></span>recent events
+                        <span class="acc-dot" style="background:#484f58"></span><?= t('recent events') ?>
                     </button>
                 </h2>
                 <div id="acc-logs-<?= $id ?>" class="accordion-collapse collapse">
                     <div class="accordion-body">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                             <div class="btn-group btn-group-sm" id="srv-log-filter-lvl-<?= $id ?>" role="group">
-                                <button type="button" class="btn btn-outline-secondary active" data-lvl="" onclick="setSrvLogLvl(this,<?= $id ?>)" title="all levels" style="font-size:11px;padding:3px 8px">all</button>
+                                <button type="button" class="btn btn-outline-secondary active" data-lvl="" onclick="setSrvLogLvl(this,<?= $id ?>)" title="<?= t('all levels') ?>" style="font-size:11px;padding:3px 8px"><?= t('all') ?></button>
                                 <button type="button" class="btn btn-outline-secondary" data-lvl="ok"   onclick="setSrvLogLvl(this,<?= $id ?>)" title="ok"><i class="bi bi-check-circle-fill log-lvl-ok"></i></button>
-                                <button type="button" class="btn btn-outline-secondary" data-lvl="warn" onclick="setSrvLogLvl(this,<?= $id ?>)" title="warning"><i class="bi bi-exclamation-triangle-fill log-lvl-warn"></i></button>
-                                <button type="button" class="btn btn-outline-secondary" data-lvl="err"  onclick="setSrvLogLvl(this,<?= $id ?>)" title="error"><i class="bi bi-x-circle-fill log-lvl-err"></i></button>
+                                <button type="button" class="btn btn-outline-secondary" data-lvl="warn" onclick="setSrvLogLvl(this,<?= $id ?>)" title="<?= t('warning') ?>"><i class="bi bi-exclamation-triangle-fill log-lvl-warn"></i></button>
+                                <button type="button" class="btn btn-outline-secondary" data-lvl="err"  onclick="setSrvLogLvl(this,<?= $id ?>)" title="<?= t('error') ?>"><i class="bi bi-x-circle-fill log-lvl-err"></i></button>
                                 <button type="button" class="btn btn-outline-secondary" data-lvl="info" onclick="setSrvLogLvl(this,<?= $id ?>)" title="info"><i class="bi bi-info-circle-fill log-lvl-info"></i></button>
                             </div>
                             <button class="btn btn-outline-secondary btn-sm" style="font-size:10px;padding:2px 8px"
-                                onclick="loadServerLogs(<?= $id ?>)" title="Refresh logs">↻ refresh</button>
+                                onclick="loadServerLogs(<?= $id ?>)" title="<?= t('Refresh logs') ?>">↻ <?= t('refresh') ?></button>
                         </div>
                         <div id="srv-log-list-<?= $id ?>" class="srv-log-list">
-                            <div class="loading"><span class="spinner"></span>loading…</div>
+                            <div class="loading"><span class="spinner"></span><?= t('loading…') ?></div>
                         </div>
                     </div>
                 </div>
@@ -1797,66 +1808,64 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <h2 class="accordion-header">
                     <button class="accordion-button collapsed" type="button"
                             data-bs-toggle="collapse" data-bs-target="#acc-dbg-<?= $id ?>">
-                        <span class="acc-dot" style="background:#3d444d"></span>debug
+                        <span class="acc-dot" style="background:#3d444d"></span><?= t('debug') ?>
                     </button>
                 </h2>
                 <div id="acc-dbg-<?= $id ?>" class="accordion-collapse collapse">
                     <div class="accordion-body" style="padding:14px 16px">
 
                         <!-- ── Sección: Info del host ── -->
-                        <div class="dbg-section-title"><i class="bi bi-info-circle me-1"></i>Host information</div>
+                        <div class="dbg-section-title"><i class="bi bi-info-circle me-1"></i><?= t('Host information') ?></div>
                         <div class="dbg-info-grid">
-                            <span class="dbg-info-key">Type</span>
+                            <span class="dbg-info-key"><?= t('Type') ?></span>
                             <span class="dbg-info-val"><?= htmlspecialchars($hypLabel) ?></span>
 
-                            <span class="dbg-info-key">IP / Port</span>
+                            <span class="dbg-info-key"><?= t('IP / Port') ?></span>
                             <span class="dbg-info-val"><?= htmlspecialchars($srv['ip']) ?>:<?= $srv['port'] ?></span>
 
                             <span class="dbg-info-key">MAC</span>
                             <span class="dbg-info-val"><?= htmlspecialchars($srv['mac'] ?: '—') ?></span>
 
-                            <span class="dbg-info-key">How it boots</span>
+                            <span class="dbg-info-key"><?= t('How it boots') ?></span>
                             <span class="dbg-info-val"><?= htmlspecialchars($wakeHow) ?></span>
 
-                            <span class="dbg-info-key">How it shuts down</span>
+                            <span class="dbg-info-key"><?= t('How it shuts down') ?></span>
                             <span class="dbg-info-val"><?= htmlspecialchars($shutHow) ?></span>
 
                             <span class="dbg-info-key">Schedule</span>
                             <span class="dbg-info-val">
                                 <?php if ($sch && ($sch['active'] ?? 0)): ?>
-                                    Boot <?= $bootT ?> · Shutdown <?= $shutT ?>
-                                    · <span style="color:var(--green)">active</span>
+                                    <?= t('Boot') ?> <?= $bootT ?> · <?= t('Shutdown') ?> <?= $shutT ?>
+                                    · <span style="color:var(--green)"><?= t('active') ?></span>
                                 <?php else: ?>
-                                    <span style="color:var(--text-dim)">inactive</span>
+                                    <span style="color:var(--text-dim)"><?= t('inactive') ?></span>
                                 <?php endif; ?>
                             </span>
 
                             <span class="dbg-info-key">Idle</span>
                             <span class="dbg-info-val">
                                 <?php if ($idl && ($idl['active'] ?? 0)): ?>
-                                    Limit <?= $idleLimitMin ?>min
-                                    · detectors: <?= empty($detList) ? 'none' : htmlspecialchars(implode(', ', $detList)) ?>
-                                    · <span style="color:var(--green)">active</span>
+                                    <?= t('Limit') ?> <?= $idleLimitMin ?>min
+                                    · <?= t('detectors:') ?> <?= empty($detList) ? t('none') : htmlspecialchars(implode(', ', $detList)) ?>
+                                    · <span style="color:var(--green)"><?= t('active') ?></span>
                                 <?php else: ?>
-                                    <span style="color:var(--text-dim)">inactive</span>
+                                    <span style="color:var(--text-dim)"><?= t('inactive') ?></span>
                                 <?php endif; ?>
                             </span>
 
                             <?php if ($srv['api_enabled']): ?>
                             <span class="dbg-info-key">API</span>
-                            <span class="dbg-info-val">enabled · user <?= htmlspecialchars($tok['api_user'] ?? '—') ?></span>
+                            <span class="dbg-info-val"><?= t('enabled') ?> · <?= t('user') ?> <?= htmlspecialchars($tok['api_user'] ?? '—') ?></span>
                             <?php endif; ?>
                         </div>
 
                         <hr class="dbg-sep">
 
                         <!-- ── Sección: Conexión SSH ── -->
-                        <div class="dbg-section-title"><i class="bi bi-terminal me-1"></i>SSH Connection</div>
+                        <div class="dbg-section-title"><i class="bi bi-terminal me-1"></i><?= t('SSH Connection') ?></div>
                         <div class="debug-check-row">
-                            <span class="debug-label-inline">SSH Key</span>
-                            <button class="btn btn-xs-dbg" onclick="checkSshKey(<?= $id ?>, this)">
-                                Verify
-                            </button>
+                            <span class="debug-label-inline"><?= t('SSH Key') ?></span>
+                            <button class="btn btn-xs-dbg" onclick="checkSshKey(<?= $id ?>, this)"><?= t('Verify') ?></button>
                         </div>
                         <pre id="dbg-ssh-<?= $id ?>" class="debug-pre" style="display:none"></pre>
 
@@ -1864,45 +1873,37 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <hr class="dbg-sep">
 
                         <!-- ── Idle / auto-shutdown section ── -->
-                        <div class="dbg-section-title"><i class="bi bi-moon me-1"></i>Idle (auto-shutdown)</div>
+                        <div class="dbg-section-title"><i class="bi bi-moon me-1"></i><?= t('Idle (auto-shutdown)') ?></div>
 
                         <div class="debug-check-row">
                             <span class="debug-label-inline">1. idle_config API</span>
-                            <button class="btn btn-xs-dbg" onclick="debugIdleApi(<?= $id ?>, '<?= htmlspecialchars($srv['hostname'], ENT_QUOTES) ?>', this)">
-                                Test
-                            </button>
+                            <button class="btn btn-xs-dbg" onclick="debugIdleApi(<?= $id ?>, '<?= htmlspecialchars($srv['hostname'], ENT_QUOTES) ?>', this)"><?= t('Test') ?></button>
                         </div>
                         <pre id="dbg-api-<?= $id ?>" class="debug-pre" style="display:none"></pre>
 
                         <div class="debug-check-row mt-2">
-                            <span class="debug-label-inline">2. Cron &amp; remote script</span>
-                            <button class="btn btn-xs-dbg" onclick="debugIdleCron(<?= $id ?>, this)">
-                                Verify
-                            </button>
+                            <span class="debug-label-inline"><?= t('2. Cron &amp; remote script') ?></span>
+                            <button class="btn btn-xs-dbg" onclick="debugIdleCron(<?= $id ?>, this)"><?= t('Verify') ?></button>
                         </div>
                         <pre id="dbg-cron-<?= $id ?>" class="debug-pre" style="display:none"></pre>
 
                         <div class="debug-check-row mt-2">
-                            <span class="debug-label-inline">3. Remote log</span>
-                            <button class="btn btn-xs-dbg" onclick="fetchIdleLog(<?= $id ?>, this)">
-                                View log
-                            </button>
+                            <span class="debug-label-inline"><?= t('3. Remote log') ?></span>
+                            <button class="btn btn-xs-dbg" onclick="fetchIdleLog(<?= $id ?>, this)"><?= t('View log') ?></button>
                         </div>
                         <pre id="idle-log-<?= $id ?>" class="debug-pre" style="display:none"></pre>
 
                         <div class="debug-check-row mt-2">
-                            <span class="debug-label-inline">4. Verify idle_active</span>
-                            <button class="btn btn-xs-dbg" onclick="debugIdleActive(<?= $id ?>, this)">
-                                Test
-                            </button>
+                            <span class="debug-label-inline"><?= t('4. Verify idle_active') ?></span>
+                            <button class="btn btn-xs-dbg" onclick="debugIdleActive(<?= $id ?>, this)"><?= t('Test') ?></button>
                         </div>
                         <pre id="dbg-idle-active-<?= $id ?>" class="debug-pre" style="display:none"></pre>
 
                         <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-sub)" class="debug-check-row">
-                            <span class="debug-label-inline" style="color:#f85149">Remove script, log and cron from server</span>
+                            <span class="debug-label-inline" style="color:#f85149"><?= t('Remove script, log and cron from server') ?></span>
                             <button class="btn btn-xs-dbg" style="border-color:#f85149;color:#f85149"
                                     onclick="cleanIdleHost(<?= $id ?>, this)">
-                                <i class="bi bi-trash me-1"></i>Clean up
+                                <i class="bi bi-trash me-1"></i><?= t('Clean up') ?>
                             </button>
                         </div>
                         <pre id="dbg-clean-<?= $id ?>" class="debug-pre" style="display:none"></pre>
@@ -1925,12 +1926,12 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="d-flex align-items-center gap-2">
                     <div class="hdb-icon"><i class="bi bi-database"></i></div>
                     <div>
-                        <div class="hdb-title">Registered hosts</div>
-                        <div class="hdb-sub"><?= count($servers) ?> server<?= count($servers)!==1?'s':'' ?> in the database</div>
+                        <div class="hdb-title"><?= t('Registered hosts') ?></div>
+                        <div class="hdb-sub"><?= count($servers) ?> <?= count($servers)!==1 ? t('servers') : t('server') ?> <?= t('in the database') ?></div>
                     </div>
                 </div>
                 <button class="btn btn-outline-success btn-sm d-flex align-items-center gap-1" onclick="openAddModal()">
-                    <i class="bi bi-plus-lg"></i> Add host
+                    <i class="bi bi-plus-lg"></i> <?= t('Add host') ?>
                 </button>
             </div>
 
@@ -1940,15 +1941,15 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <table class="table wl-table mb-0" id="hdb-table">
                         <thead>
                             <tr>
-                                <th>Status</th>
-                                <th>Hostname</th>
-                                <th>IP : Port</th>
+                                <th><?= t('Status') ?></th>
+                                <th><?= t('Hostname') ?></th>
+                                <th><?= t('IP : Port') ?></th>
                                 <th>MAC</th>
-                                <th>Type</th>
-                                <th>Role</th>
+                                <th><?= t('Type') ?></th>
+                                <th><?= t('Role') ?></th>
                                 <th>API</th>
-                                <th>Schedule</th>
-                                <th title="Show in dashboard and sidebar">Visible</th>
+                                <th><?= t('Schedule') ?></th>
+                                <th title="<?= t('Show in dashboard and sidebar') ?>"><?= t('Visible') ?></th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -1979,9 +1980,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                             <td><?= htmlspecialchars($srv['role'] ?? '—') ?></td>
                             <td>
                                 <?php if ($srv['api_enabled']): ?>
-                                    <span class="api-on"><i class="bi bi-check-circle-fill"></i>on</span>
+                                    <span class="api-on"><i class="bi bi-check-circle-fill"></i><?= t('on') ?></span>
                                 <?php else: ?>
-                                    <span class="api-off"><i class="bi bi-dash-circle"></i>off</span>
+                                    <span class="api-off"><i class="bi bi-dash-circle"></i><?= t('off') ?></span>
                                 <?php endif; ?>
                             </td>
                             <td>
@@ -2001,13 +2002,13 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                     <input class="form-check-input" type="checkbox" role="switch"
                                         id="vis-<?= $srv['id'] ?>" <?= $isVisible ? 'checked' : '' ?>
                                         onchange="toggleServerVisibility(<?= $srv['id'] ?>, this.checked)"
-                                        title="<?= $isVisible ? 'Visible in dashboard' : 'Hidden from dashboard' ?>">
+                                        title="<?= $isVisible ? t('Visible in dashboard') : t('Hidden from dashboard') ?>">
                                 </div>
                             </td>
                             <td class="text-end" style="white-space:nowrap">
                                 <button class="btn btn-outline-secondary btn-sm py-0 px-2"
                                     onclick="sidebarNav(document.getElementById('sb-srv-<?= $srv['id'] ?>'), 'htab-srv-<?= $srv['id'] ?>')"
-                                    title="Go to server"><i class="bi bi-box-arrow-up-right"></i></button>
+                                    title="<?= t('Go to server') ?>"><i class="bi bi-box-arrow-up-right"></i></button>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -2027,7 +2028,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     <div class="wp-hdr-icon"><i class="bi bi-lightning-charge-fill"></i></div>
                     <div>
                         <div class="wp-hdr-title">Wake Proxy</div>
-                        <div class="wp-hdr-sub">Boot-on-demand — services that start automatically when accessed</div>
+                        <div class="wp-hdr-sub"><?= t('Boot-on-demand — services that start automatically when accessed') ?></div>
                     </div>
                 </div>
                 <div class="d-flex gap-2">
@@ -2035,7 +2036,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <i class="bi bi-gear"></i>
                     </button>
                     <button class="btn btn-outline-success btn-sm" onclick="openWakeProxyModal()">
-                        <i class="bi bi-plus-lg me-1"></i>add proxy
+                        <i class="bi bi-plus-lg me-1"></i><?= t('add proxy') ?>
                     </button>
                 </div>
             </div>
@@ -2046,36 +2047,36 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="ob-icon-wrap" style="width:64px;height:64px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:28px">
                     <i class="bi bi-lightning-charge-fill" style="color:var(--amber)"></i>
                 </div>
-                <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px">Boot-on-demand</div>
+                <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px"><?= t('Boot-on-demand') ?></div>
                 <div style="font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:28px">
-                    Wake Proxy intercepts access to a domain and, if the server is off, wakes it up automatically before redirecting you. No manual intervention needed.
+                    <?= t('Wake Proxy intercepts access to a domain and, if the server is off, wakes it up automatically before redirecting you. No manual intervention needed.') ?>
                 </div>
 
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px;text-align:left">
                     <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-diagram-3 me-1"></i>How it works</div>
-                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Point a domain to the proxy. When accessed, the proxy sends WoL to the server, waits for it to boot, and redirects you to the service.</div>
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-diagram-3 me-1"></i><?= t('How it works') ?></div>
+                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6"><?= t('Point a domain to the proxy. When accessed, the proxy sends WoL to the server, waits for it to boot, and redirects you to the service.') ?></div>
                     </div>
                     <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-layers me-1"></i>Boot layers</div>
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-layers me-1"></i><?= t('Boot layers') ?></div>
                         <div style="font-size:12px;color:var(--text-dim);line-height:1.6">
-                            <span style="color:var(--text-muted)">Layer 1:</span> Host only<br>
-                            <span style="color:var(--blue)">Layer 2:</span> Host + VM/LXC<br>
-                            <span style="color:var(--amber)">Layer 3:</span> Host + VM + Docker
+                            <span style="color:var(--text-muted)"><?= t('Layer 1:') ?></span> <?= t('Host only') ?><br>
+                            <span style="color:var(--blue)"><?= t('Layer 2:') ?></span> Host + VM/LXC<br>
+                            <span style="color:var(--amber)"><?= t('Layer 3:') ?></span> Host + VM + Docker
                         </div>
                     </div>
                     <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-globe me-1"></i>Requirement</div>
-                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">You need a domain pointing to this server and port 80/443 accessible from the internet or your network.</div>
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-globe me-1"></i><?= t('Requirement') ?></div>
+                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6"><?= t('You need a domain pointing to this server and port 80/443 accessible from the internet or your network.') ?></div>
                     </div>
                     <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-clock me-1"></i>Timeout</div>
-                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Configure how many seconds to wait for the server to boot before showing an error to the user.</div>
+                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-clock me-1"></i><?= t('Timeout') ?></div>
+                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6"><?= t('Configure how many seconds to wait for the server to boot before showing an error to the user.') ?></div>
                     </div>
                 </div>
 
                 <button class="btn btn-success" onclick="openWakeProxyModal()">
-                    <i class="bi bi-plus-lg me-1"></i>Add first proxy
+                    <i class="bi bi-plus-lg me-1"></i><?= t('Add first proxy') ?>
                 </button>
             </div>
             <?php else: ?>
@@ -2085,13 +2086,13 @@ $npmWpToken  = $_wpTokenRow ?: '';
                 <div class="card-body p-3">
                     <table class="table wl-table table-hover mb-0 w-100" id="wp-table">
                         <thead><tr>
-                            <th>status</th><th>name</th><th>domain</th><th>verification</th>
-                            <th>server</th><th>layer</th><th>active</th><th></th>
+                            <th><?= t('status') ?></th><th><?= t('name') ?></th><th><?= t('domain') ?></th><th><?= t('verification') ?></th>
+                            <th><?= t('server') ?></th><th><?= t('layer') ?></th><th><?= t('active') ?></th><th></th>
                         </tr></thead>
                         <tbody id="wp-tbody">
                         <?php foreach ($wake_proxies as $wp):
                             $layer = !empty($wp['docker_container']) ? 3 : (!empty($wp['guest_vmid']) ? 2 : 1);
-                            $layerLabel = ['','Host','Host + Guest','Host + Guest + Docker'][$layer];
+                            $layerLabel = ['',t('Host'),t('Host + Guest'),t('Host + Guest + Docker')][$layer];
                             $layerColor = ['','var(--text-muted)','var(--blue)','var(--amber)'][$layer];
                             $wpDomain = htmlspecialchars($wp['domain'] ?? '');
                             $wpSrvId  = intval($wp['server_id'] ?? 0);
@@ -2113,9 +2114,9 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 </div>
                             </td>
                             <td>
-                                <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit proxy"
+                                <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="<?= t('Edit proxy') ?>"
                                     onclick="openWakeProxyModal(<?= htmlspecialchars(json_encode($wp), ENT_QUOTES) ?>)"><i class="bi bi-pencil"></i></button>
-                                <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete proxy"
+                                <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="<?= t('Delete proxy') ?>"
                                     onclick="confirmDeleteWakeProxy(<?= $wp['id'] ?>, '<?= htmlspecialchars($wp['name'], ENT_QUOTES) ?>')"><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
@@ -2135,8 +2136,8 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <button class="accordion-button collapsed" type="button"
                                 data-bs-toggle="collapse" data-bs-target="#wp-acc-token">
                             <i class="bi bi-shield-lock-fill wp-acc-icon" style="color:var(--amber)"></i>
-                            <span class="wp-acc-title">Auth token</span>
-                            <span class="wp-acc-sub">included in the NPM block to authenticate requests</span>
+                            <span class="wp-acc-title"><?= t('Auth token') ?></span>
+                            <span class="wp-acc-sub"><?= t('included in the NPM block to authenticate requests') ?></span>
                         </button>
                     </h2>
                     <div id="wp-acc-token" class="accordion-collapse collapse">
@@ -2166,14 +2167,14 @@ $npmWpToken  = $_wpTokenRow ?: '';
                                 data-bs-toggle="collapse" data-bs-target="#wp-acc-npm">
                             <i class="bi bi-diagram-3-fill wp-acc-icon" style="color:var(--blue)"></i>
                             <span class="wp-acc-title">Nginx Proxy Manager</span>
-                            <span class="wp-acc-sub">Advanced block in each Proxy Host</span>
+                            <span class="wp-acc-sub"><?= t('Advanced block in each Proxy Host') ?></span>
                         </button>
                     </h2>
                     <div id="wp-acc-npm" class="accordion-collapse collapse">
                         <div class="accordion-body">
                             <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px">
-                                In each NPM Proxy Host, open the <b>Advanced</b> tab and paste this block.<br>
-                                NPM keeps pointing to the real service — WakeLab only intercepts when it doesn't respond (502/503/504).
+                                <?= t('In each NPM Proxy Host, open the') ?> <b><?= t('Advanced') ?></b> <?= t('tab and paste this block.') ?><br>
+                                <?= t("NPM keeps pointing to the real service — WakeLab only intercepts when it doesn't respond (502/503/504).") ?>
                             </p>
 
                             <div style="position:relative">
@@ -2194,7 +2195,7 @@ location /_wl/ {
                             </div>
 
                             <div style="margin-top:10px;font-size:.75rem;color:var(--text-dim);display:flex;flex-direction:column;gap:4px">
-                                <div>① Replace <code style="color:var(--amber)">&lt;IP&gt;</code> with WakeLab's server IP, e.g. <code>192.168.1.10</code>. <strong style="color:var(--text)">⚠ Use the internal IP — never the public domain. NPM must reach WakeLab directly on the local network.</strong></div>
+                                <div>① <?= t('Replace') ?> <code style="color:var(--amber)">&lt;IP&gt;</code> <?= t("with WakeLab's server IP, e.g.") ?> <code>192.168.1.10</code>. <strong style="color:var(--text)">⚠ <?= t('Use the internal IP — never the public domain. NPM must reach WakeLab directly on the local network.') ?></strong></div>
                                 <div>② The token is already included. If you regenerate it, update this block in all your Proxy Hosts.</div>
                             </div>
                         </div>
@@ -2216,8 +2217,8 @@ location /_wl/ {
                                 <i class="bi" id="wp-modal-icon"></i>
                             </div>
                             <div>
-                                <div class="fmodal-title" id="wp-modal-title">Add Wake Proxy</div>
-                                <div class="fmodal-sub">Boot proxy for external services</div>
+                                <div class="fmodal-title" id="wp-modal-title"><?= t('Add Wake Proxy') ?></div>
+                                <div class="fmodal-sub"><?= t('Boot proxy for external services') ?></div>
                             </div>
                         </div>
 
@@ -2225,25 +2226,25 @@ location /_wl/ {
                         <input type="hidden" id="wp-id" value="">
 
                         <div class="fmodal-field">
-                            <label for="wp-name">Name</label>
+                            <label for="wp-name"><?= t('Name') ?></label>
                             <input type="text" id="wp-name" class="form-control" required placeholder="Jellyfin">
                         </div>
                         <div class="fmodal-field">
-                            <label for="wp-domain">Domain</label>
+                            <label for="wp-domain"><?= t('Domain') ?></label>
                             <input type="text" id="wp-domain" class="form-control font-mono" required placeholder="jellyfin.blancomariano.com.ar">
                         </div>
 
                         <!-- ¿Qué despertar? -->
                         <div class="fmodal-section">
                             <div class="fmodal-section-bar"></div>
-                            <span class="fmodal-section-label"><i class="bi bi-power me-1"></i>What to wake?</span>
+                            <span class="fmodal-section-label"><i class="bi bi-power me-1"></i><?= t('What to wake?') ?></span>
                         </div>
-                        <p class="fmodal-hint">Select the server to power on. If the service lives inside an LXC/VM, select that too.</p>
+                        <p class="fmodal-hint"><?= t('Select the server to power on. If the service lives inside an LXC/VM, select that too.') ?></p>
 
                         <div class="fmodal-field">
-                            <label for="wp-server">Server</label>
+                            <label for="wp-server"><?= t('Server') ?></label>
                             <select id="wp-server" class="form-select" onchange="onWpServerChange(this.value)" required>
-                                <option value="">— select —</option>
+                                <option value="">— <?= t('select') ?> —</option>
                                 <?php foreach ($servers as $s): ?>
                                 <option value="<?= $s['id'] ?>"
                                         data-type="<?= $s['hypervisor_type'] ?>">
@@ -2259,25 +2260,25 @@ location /_wl/ {
                         <div id="wp-guest-row" class="fmodal-field" style="display:none">
                             <label for="wp-guest">LXC / VM</label>
                             <select id="wp-guest" class="form-select" onchange="onWpGuestChange(this.value)">
-                                <option value="">— service directly on host —</option>
+                                <option value=""><?= t('— service directly on host —') ?></option>
                             </select>
                         </div>
 
                         <div id="wp-docker-row" class="fmodal-field" style="display:none">
-                            <label for="wp-docker">Docker container <span class="fmodal-label-hint">(optional, for splash and timeout)</span></label>
-                            <input type="text" id="wp-docker" class="form-control font-mono" placeholder="container name">
+                            <label for="wp-docker"><?= t('Docker container') ?> <span class="fmodal-label-hint">(<?= t('optional, for splash and timeout') ?>)</span></label>
+                            <input type="text" id="wp-docker" class="form-control font-mono" placeholder="<?= t('container name') ?>">
                         </div>
 
                         <!-- ¿Cuándo está listo? -->
                         <div class="fmodal-section">
                             <div class="fmodal-section-bar"></div>
-                            <span class="fmodal-section-label"><i class="bi bi-check-circle me-1"></i>When is it ready?</span>
+                            <span class="fmodal-section-label"><i class="bi bi-check-circle me-1"></i><?= t('When is it ready?') ?></span>
                         </div>
-                        <p class="fmodal-hint">IP and port where wake-proxy checks that the service responded (may differ from what is configured in NPM).</p>
+                        <p class="fmodal-hint"><?= t('IP and port where wake-proxy checks that the service responded (may differ from what is configured in NPM).') ?></p>
 
                         <div class="row g-2 mb-3">
                             <div class="col-3">
-                                <label class="fmodal-label" for="wp-proto">Protocol</label>
+                                <label class="fmodal-label" for="wp-proto"><?= t('Protocol') ?></label>
                                 <select id="wp-proto" class="form-select form-select-sm">
                                     <option value="http">HTTP</option>
                                     <option value="https">HTTPS</option>
@@ -2288,26 +2289,26 @@ location /_wl/ {
                                 <input type="text" id="wp-ip" class="form-control form-control-sm" required placeholder="192.168.1.x">
                             </div>
                             <div class="col-4">
-                                <label class="fmodal-label" for="wp-port">Port</label>
+                                <label class="fmodal-label" for="wp-port"><?= t('Port') ?></label>
                                 <input type="number" id="wp-port" class="form-control form-control-sm" required min="1" max="65535" placeholder="8096">
                             </div>
                         </div>
 
                         <div class="fmodal-field">
-                            <label class="fmodal-label" for="wp-timeout">Boot timeout (sec)<span id="wp-timeout-hint" class="fmodal-label-hint"></span></label>
+                            <label class="fmodal-label" for="wp-timeout"><?= t('Boot timeout (sec)') ?><span id="wp-timeout-hint" class="fmodal-label-hint"></span></label>
                             <input type="number" id="wp-timeout" class="form-control" min="60" value="240">
                         </div>
 
                         <div class="fmodal-toggle-row">
-                            <label class="fmodal-toggle-label" for="wp-active">Active</label>
+                            <label class="fmodal-toggle-label" for="wp-active"><?= t('Active') ?></label>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="wp-active" role="switch" checked>
                             </div>
                         </div>
 
                         <div class="modal-actions">
-                            <button type="submit" class="btn btn-outline-success">Save</button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="closeWakeProxyModal()">Cancel</button>
+                            <button type="submit" class="btn btn-outline-success"><?= t('Save') ?></button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="closeWakeProxyModal()"><?= t('Cancel') ?></button>
                         </div>
                         </form>
                     </div>
@@ -2324,54 +2325,108 @@ location /_wl/ {
                     <div class="wp-hdr-icon"><i class="bi bi-folder-symlink-fill"></i></div>
                     <div>
                         <div class="wp-hdr-title">Wake-on-SMB</div>
-                        <div class="wp-hdr-sub">Wake a server by opening its SMB share — LAN only</div>
+                        <div class="wp-hdr-sub"><?= t('Wake a server by opening its SMB share — LAN only') ?></div>
                     </div>
                 </div>
                 <div class="d-flex gap-2">
                     <button class="btn btn-outline-success btn-sm" onclick="openSmbModal()">
-                        <i class="bi bi-plus-lg me-1"></i>add share
+                        <i class="bi bi-plus-lg me-1"></i><?= t('add share') ?>
                     </button>
                 </div>
             </div>
 
-            <?php if (empty($smb_shares)): ?>
+            <!-- Cómo usarlo — siempre visible, con/sin shares -->
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px;font-size:12.5px;color:var(--text-dim);line-height:1.7">
+                <i class="bi bi-info-circle me-1" style="color:var(--blue)"></i>
+                <strong style="color:var(--text)"><?= t('How to use a share:') ?></strong>
+                <?= t('from a LAN device, open') ?> <code>\\<span class="smb-ip-display"><?= htmlspecialchars($wlLanIp ?: '—') ?></span>\&lt;<?= t('share name') ?>&gt;</code> — <?= t("always that plain IP, never the dashboard's domain and never a port (SMB doesn't go through NPM, it's not configurable). No login needed to get in.") ?>
+                <?= t("That opens the server. A launcher file (.bat/.command/.sh, depending what you ticked) will be sitting there — run it and leave it open, it opens the real share automatically once the server responds (that's when the real username/password gets asked, if the share needs one).") ?>
+                <?= t('Only for TrueNAS, OpenMediaVault, Linux, Windows and generic hosts — not Proxmox/PBS.') ?> <strong style="color:var(--text)"><?= t('LAN only, never expose port 445.') ?></strong>
+
+                <div id="smb-win11-hint" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:none">
+                    <strong style="color:var(--text)"><i class="bi bi-windows me-1"></i><?= t('Windows 11 24H2+:') ?></strong>
+                    <?= t('needs a one-time setup per PC — Windows blocks signing guest SMB sessions by default, so the first connection fails with "security policies block unauthenticated guest access" unless you run this once (PowerShell as Administrator):') ?>
+                    <div style="background:var(--bg-deep);border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-top:6px;display:flex;align-items:center;gap:8px">
+                        <code id="smb-cmdkey-cmd" style="flex:1;font-size:11.5px;color:var(--text);word-break:break-all;background:none;padding:0">—</code>
+                        <button class="btn btn-sm btn-outline-secondary" style="flex-shrink:0" onclick="copySmbCmdkey()" title="Copy">
+                            <i class="bi bi-copy" id="smb-cmdkey-copy-icon"></i>
+                        </button>
+                    </div>
+                    <div style="font-size:11.5px;color:var(--text-dim);margin-top:4px"><?= t("After that, it's fully automatic — Windows remembers it and no longer prompts. Not needed on macOS, Linux or older Windows.") ?></div>
+                </div>
+            </div>
+
             <!-- Empty state -->
-            <div class="ob-empty-wrap" style="max-width:560px;margin:40px auto;text-align:center">
+            <div id="smb-empty-state" class="ob-empty-wrap" style="<?= empty($smb_shares) ? '' : 'display:none;' ?>max-width:560px;margin:40px auto;text-align:center">
                 <div class="ob-icon-wrap" style="width:64px;height:64px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:28px">
                     <i class="bi bi-folder-symlink-fill" style="color:var(--blue)"></i>
                 </div>
-                <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px">Wake a server from its share</div>
+                <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px"><?= t('Wake a server from its share') ?></div>
                 <div style="font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:28px">
-                    WakeLab creates a guest, no-login SMB share with the same name as the real one. Opening it wakes the server and gives you a launcher that opens the real share the moment it responds.
+                    <?= t('WakeLab creates a guest, no-login SMB share with the same name as the real one. Opening it wakes the server and gives you a launcher that opens the real share the moment it responds.') ?>
                 </div>
-
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px;text-align:left">
-                    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-diagram-3 me-1"></i>How it works</div>
-                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Map <code>\\&lt;WakeLab IP&gt;\&lt;share&gt;</code>. Opening it sends WoL and gives you a launcher (.bat/.command/.sh) that opens the real share as soon as the server boots.</div>
-                    </div>
-                    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px">
-                        <div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px"><i class="bi bi-shield-lock me-1"></i>LAN only</div>
-                        <div style="font-size:12px;color:var(--text-dim);line-height:1.6">Port 445 must never be exposed to the internet. This feature is not meant to go through NPM/reverse proxy like Wake Proxy does.</div>
-                    </div>
-                </div>
-
                 <button class="btn btn-success" onclick="openSmbModal()">
-                    <i class="bi bi-plus-lg me-1"></i>Add first share
+                    <i class="bi bi-plus-lg me-1"></i><?= t('Add first share') ?>
                 </button>
             </div>
-            <?php else: ?>
 
-            <div class="card mb-3">
+            <!-- Auto-repair de unidades mapeadas en Windows (opcional) -->
+            <div id="smb-autofix-card" class="card mb-3" style="<?= empty($smb_shares) ? 'display:none;' : '' ?>">
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <i class="bi bi-magic" style="color:var(--blue)"></i>
+                        <strong style="color:var(--text);font-size:13px"><?= t('Auto-repair mapped drives (Windows, optional)') ?></strong>
+                    </div>
+                    <p class="fmodal-hint" style="margin-bottom:12px">
+                        <?= t('If you map a share to a drive letter (ej. Z:) to see its disk usage in "This PC", Windows can get confused when the share changes between folder and redirect mode, or after a WakeLab restart — showing "network path not found" until you manually disconnect and reconnect. This generates a small script that checks your drives every minute and silently fixes them in the background, so you never see the error.') ?>
+                    </p>
+
+                    <div id="smb-autofix-rows" class="mb-2"></div>
+
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="generateSmbAutofix()">
+                        <i class="bi bi-stars me-1"></i><?= t('Generate setup') ?>
+                    </button>
+
+                    <div id="smb-autofix-output" style="display:none;margin-top:14px">
+                        <div class="fmodal-section">
+                            <div class="fmodal-section-bar"></div>
+                            <span class="fmodal-section-label"><?= t('1. Save this as a script') ?></span>
+                        </div>
+                        <p class="fmodal-hint"><?= t("Create the folder C:\\Scripts if it doesn't exist, then save this as C:\\Scripts\\wakelab-fix-drives.ps1 (Notepad works — just pick \"All files\" when saving, not .txt).") ?></p>
+                        <div style="position:relative">
+                            <pre id="smb-autofix-script" class="script-box" style="font-size:11.5px;max-height:220px;padding-right:46px"></pre>
+                            <button onclick="copySmbAutofixScript()" title="Copy" style="position:absolute;top:8px;right:8px;background:var(--bg-hover);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:11px;color:var(--text-muted);cursor:pointer">
+                                <i class="bi bi-copy" id="smb-autofix-script-copy-icon"></i>
+                            </button>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px"><?= t("What it does: checks each drive letter you set below. If it's not responding, it disconnects and reconnects it fresh — only when something's actually wrong, never unconditionally.") ?></div>
+
+                        <div class="fmodal-section" style="margin-top:16px">
+                            <div class="fmodal-section-bar"></div>
+                            <span class="fmodal-section-label"><?= t('2. Run this once (PowerShell, as Administrator)') ?></span>
+                        </div>
+                        <p class="fmodal-hint"><?= t('This schedules the script to run automatically — once when you log in, and then every minute, forever.') ?></p>
+                        <div style="position:relative">
+                            <pre id="smb-autofix-task" class="script-box" style="font-size:11.5px;max-height:160px;padding-right:46px"></pre>
+                            <button onclick="copySmbAutofixTask()" title="Copy" style="position:absolute;top:8px;right:8px;background:var(--bg-hover);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:11px;color:var(--text-muted);cursor:pointer">
+                                <i class="bi bi-copy" id="smb-autofix-task-copy-icon"></i>
+                            </button>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px"><?= t('What it does: New-ScheduledTaskAction defines what to run (the script above, hidden, no window). The two triggers are "at login" and "repeat every 1 minute, forever". Register-ScheduledTask saves it all as a Task Scheduler entry named "WakeLab - reparar unidades" — check it anytime under Task Scheduler, or delete it there if you ever want to turn this off.') ?></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="smb-table-card" class="card mb-3" style="<?= empty($smb_shares) ? 'display:none;' : '' ?>">
                 <div class="card-body p-3">
                     <table class="table wl-table table-hover mb-0 w-100" id="smb-table">
                         <thead><tr>
-                            <th>share</th><th>server</th><th>launchers</th><th>boot timeout</th><th>enabled</th><th></th>
+                            <th><?= t('share') ?></th><th><?= t('server') ?></th><th><?= t('launchers') ?></th><th><?= t('boot timeout') ?></th><th><?= t('enabled') ?></th><th></th>
                         </tr></thead>
                         <tbody id="smb-tbody">
                         <?php foreach ($smb_shares as $sh): ?>
                         <tr id="smb-row-<?= $sh['id'] ?>">
-                            <td class="fw-medium" style="font-family:monospace">\\&lt;ip&gt;\<?= htmlspecialchars($sh['share_name']) ?></td>
+                            <td class="fw-medium" style="font-family:monospace">\\<span class="smb-ip-display"><?= htmlspecialchars($wlLanIp ?: '—') ?></span>\<?= htmlspecialchars($sh['share_name']) ?></td>
                             <td><a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-<?= $sh['server_id'] ?>'),'htab-srv-<?= $sh['server_id'] ?>')" style="color:var(--blue)"><?= htmlspecialchars($sh['srv_hostname']) ?></a></td>
                             <td>
                                 <?php if ($sh['os_windows']): ?><i class="bi bi-microsoft me-2" title="Windows (.bat)"></i><?php endif; ?>
@@ -2387,9 +2442,9 @@ location /_wl/ {
                                 </div>
                             </td>
                             <td>
-                                <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit share"
+                                <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="<?= t('Edit share') ?>"
                                     onclick="openSmbModal(<?= htmlspecialchars(json_encode($sh), ENT_QUOTES) ?>)"><i class="bi bi-pencil"></i></button>
-                                <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete share"
+                                <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="<?= t('Delete share') ?>"
                                     onclick="confirmDeleteSmbShare(<?= $sh['id'] ?>, '<?= htmlspecialchars($sh['share_name'], ENT_QUOTES) ?>')"><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
@@ -2397,12 +2452,6 @@ location /_wl/ {
                         </tbody>
                     </table>
                 </div>
-            </div>
-            <?php endif; ?>
-
-            <div style="font-size:12px;color:var(--text-dim);line-height:1.6;margin-top:4px">
-                <i class="bi bi-info-circle me-1"></i>
-                Only available for TrueNAS, OpenMediaVault, Linux, Windows and generic hosts — not for Proxmox/PBS hypervisors themselves.
             </div>
         </div>
 
@@ -2417,8 +2466,8 @@ location /_wl/ {
                                 <i class="bi" id="smb-modal-icon"></i>
                             </div>
                             <div>
-                                <div class="fmodal-title" id="smb-modal-title">Add SMB share</div>
-                                <div class="fmodal-sub">Wake a server by opening its share</div>
+                                <div class="fmodal-title" id="smb-modal-title"><?= t('Add SMB share') ?></div>
+                                <div class="fmodal-sub"><?= t('Wake a server by opening its share') ?></div>
                             </div>
                         </div>
 
@@ -2426,29 +2475,29 @@ location /_wl/ {
                         <input type="hidden" id="smb-id" value="">
 
                         <div class="fmodal-field">
-                            <label for="smb-server">Server</label>
+                            <label for="smb-server"><?= t('Server') ?></label>
                             <select id="smb-server" class="form-select" required>
-                                <option value="">— select —</option>
+                                <option value="">— <?= t('select') ?> —</option>
                                 <?php foreach ($servers as $s): if (!in_array($s['hypervisor_type'], SMB_ELIGIBLE_TYPES, true)) continue; ?>
                                 <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['hostname']) ?> (<?= htmlspecialchars($s['hypervisor_type']) ?>)</option>
                                 <?php endforeach; ?>
                             </select>
-                            <p class="fmodal-hint">Only servers where Wake-on-SMB makes sense are listed — not Proxmox/PBS hypervisors.</p>
+                            <p class="fmodal-hint"><?= t('Only servers where Wake-on-SMB makes sense are listed — not Proxmox/PBS hypervisors.') ?></p>
                         </div>
 
                         <div class="fmodal-field">
-                            <label for="smb-name">Share name</label>
+                            <label for="smb-name"><?= t('Share name') ?></label>
                             <input type="text" id="smb-name" class="form-control font-mono" required
-                                   pattern="[A-Za-z0-9_.-]{1,64}" placeholder="Mariano">
-                            <p class="fmodal-hint">Must match the real share name on that server — this is what will show up as <code>\\&lt;WakeLab IP&gt;\&lt;name&gt;</code> in Windows/Finder/Nautilus.</p>
+                                   pattern="[A-Za-z0-9_.-]{1,64}" placeholder="Media">
+                            <p class="fmodal-hint"><?= t('Must match the real share name on that server — this is what will show up as') ?> <code>\\&lt;WakeLab IP&gt;\&lt;name&gt;</code> <?= t('in Windows/Finder/Nautilus.') ?></p>
                         </div>
 
                         <!-- Launchers -->
                         <div class="fmodal-section">
                             <div class="fmodal-section-bar"></div>
-                            <span class="fmodal-section-label"><i class="bi bi-file-earmark-code me-1"></i>Launchers to generate</span>
+                            <span class="fmodal-section-label"><i class="bi bi-file-earmark-code me-1"></i><?= t('Launchers to generate') ?></span>
                         </div>
-                        <p class="fmodal-hint">Pick the operating systems that will open this share. WakeLab generates one launcher script per selection — opening it waits for the server to boot and then opens the real share.</p>
+                        <p class="fmodal-hint"><?= t('Pick the operating systems that will open this share. WakeLab generates one launcher script per selection — opening it waits for the server to boot and then opens the real share.') ?></p>
 
                         <div class="d-flex gap-4 mb-3">
                             <div class="form-check">
@@ -2466,21 +2515,27 @@ location /_wl/ {
                         </div>
 
                         <div class="fmodal-field">
-                            <label class="fmodal-label" for="smb-timeout">Boot timeout (sec)</label>
+                            <label class="fmodal-label" for="smb-timeout"><?= t('Boot timeout (sec)') ?></label>
                             <input type="number" id="smb-timeout" class="form-control" min="60" value="1200">
-                            <p class="fmodal-hint">How long the launcher keeps retrying before giving up (e.g. 1200 = 20 min, enough for a slow TrueNAS boot).</p>
+                            <p class="fmodal-hint"><?= t('How long the launcher keeps retrying before giving up (e.g. 1200 = 20 min, enough for a slow TrueNAS boot).') ?></p>
+                        </div>
+
+                        <div class="fmodal-field">
+                            <label class="fmodal-label" for="smb-drive-letter"><?= t('Windows drive letter (optional)') ?></label>
+                            <input type="text" id="smb-drive-letter" class="form-control" maxlength="1" style="text-transform:uppercase;max-width:90px" placeholder="Z">
+                            <p class="fmodal-hint"><?= t("If you plan to map this share to a drive letter in Windows, set it here — the auto-repair setup below will already know it, one less step.") ?></p>
                         </div>
 
                         <div class="fmodal-toggle-row">
-                            <label class="fmodal-toggle-label" for="smb-enabled">Enable SMB</label>
+                            <label class="fmodal-toggle-label" for="smb-enabled"><?= t('Enable SMB') ?></label>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="smb-enabled" role="switch" checked>
                             </div>
                         </div>
 
                         <div class="modal-actions">
-                            <button type="submit" class="btn btn-outline-success">Save</button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="closeSmbModal()">Cancel</button>
+                            <button type="submit" class="btn btn-outline-success"><?= t('Save') ?></button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="closeSmbModal()"><?= t('Cancel') ?></button>
                         </div>
                         </form>
                     </div>
@@ -2494,34 +2549,34 @@ location /_wl/ {
                 <div class="d-flex align-items-center gap-2">
                     <div class="logs-icon"><i class="bi bi-journal-text"></i></div>
                     <div>
-                        <div class="logs-title">Activity history</div>
-                        <div class="logs-sub" id="log-count">loading…</div>
+                        <div class="logs-title"><?= t('Activity history') ?></div>
+                        <div class="logs-sub" id="log-count"><?= t('loading…') ?></div>
                     </div>
                 </div>
                 <div class="d-flex gap-2 align-items-center flex-wrap">
                     <div class="log-search-wrap">
                         <i class="bi bi-search log-search-icon"></i>
-                        <input type="search" id="log-search" class="log-search-input" placeholder="search…" oninput="loadLogs()">
+                        <input type="search" id="log-search" class="log-search-input" placeholder="<?= t('search…') ?>" oninput="loadLogs()">
                     </div>
                     <select class="form-select form-select-sm" id="log-filter-srv" onchange="loadLogs()" style="width:130px">
-                        <option value="">all hosts</option>
+                        <option value=""><?= t('all hosts') ?></option>
                         <?php foreach ($servers as $srv): ?>
                         <option value="<?= htmlspecialchars($srv['hostname']) ?>"><?= htmlspecialchars($srv['hostname']) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <div class="btn-group btn-group-sm" id="log-filter-lvl" role="group">
-                        <button type="button" class="btn btn-outline-secondary active" data-lvl="" onclick="setLogLvl(this)" title="all" style="font-size:11px;padding:3px 8px">all</button>
+                        <button type="button" class="btn btn-outline-secondary active" data-lvl="" onclick="setLogLvl(this)" title="<?= t('all') ?>" style="font-size:11px;padding:3px 8px"><?= t('all') ?></button>
                         <button type="button" class="btn btn-outline-secondary" data-lvl="ok"   onclick="setLogLvl(this)" title="ok"><i class="bi bi-check-circle-fill log-lvl-ok"></i></button>
-                        <button type="button" class="btn btn-outline-secondary" data-lvl="warn" onclick="setLogLvl(this)" title="warn"><i class="bi bi-exclamation-triangle-fill log-lvl-warn"></i></button>
-                        <button type="button" class="btn btn-outline-secondary" data-lvl="err"  onclick="setLogLvl(this)" title="error"><i class="bi bi-x-circle-fill log-lvl-err"></i></button>
+                        <button type="button" class="btn btn-outline-secondary" data-lvl="warn" onclick="setLogLvl(this)" title="<?= t('warn') ?>"><i class="bi bi-exclamation-triangle-fill log-lvl-warn"></i></button>
+                        <button type="button" class="btn btn-outline-secondary" data-lvl="err"  onclick="setLogLvl(this)" title="<?= t('error') ?>"><i class="bi bi-x-circle-fill log-lvl-err"></i></button>
                         <button type="button" class="btn btn-outline-secondary" data-lvl="info" onclick="setLogLvl(this)" title="info"><i class="bi bi-info-circle-fill log-lvl-info"></i></button>
                     </div>
-                    <button class="btn btn-outline-secondary btn-sm px-2" onclick="loadLogs()" title="Refresh">
+                    <button class="btn btn-outline-secondary btn-sm px-2" onclick="loadLogs()" title="<?= t('Refresh') ?>">
                         <i class="bi bi-arrow-clockwise"></i>
                     </button>
                 </div>
             </div>
-            <div class="log-entries" id="log-entries"><div class="log-loading"><span class="spinner"></span>loading…</div></div>
+            <div class="log-entries" id="log-entries"><div class="log-loading"><span class="spinner"></span><?= t('loading…') ?></div></div>
         </div>
 
         <!-- ══ SETTINGS ═══════════════════════════════════════════════════ -->
@@ -2534,14 +2589,14 @@ location /_wl/ {
                     <div class="notif-tab-item active" id="sp-tab-notificaciones" onclick="settingsSwitch('notificaciones')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap notif-icon-push"><i class="bi bi-bell-fill"></i></span>
-                            <span class="notif-tab-name">Notifications</span>
+                            <span class="notif-tab-name"><?= t('Notifications') ?></span>
                         </div>
                     </div>
 
                     <div class="notif-tab-item" id="sp-tab-sistema" onclick="settingsSwitch('sistema')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap" style="color:#58a6ff"><i class="bi bi-sliders"></i></span>
-                            <span class="notif-tab-name">System</span>
+                            <span class="notif-tab-name"><?= t('System') ?></span>
                         </div>
                     </div>
 
@@ -2555,14 +2610,14 @@ location /_wl/ {
                     <div class="notif-tab-item" id="sp-tab-ups" onclick="settingsSwitch('ups')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap" style="color:#f0a500"><i class="bi bi-battery-half"></i></span>
-                            <span class="notif-tab-name">UPS</span>
+                            <span class="notif-tab-name"><?= t('UPS') ?></span>
                         </div>
                     </div>
 
                     <div class="notif-tab-item" id="sp-tab-cuenta" onclick="settingsSwitch('cuenta')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap" style="color:#8b949e"><i class="bi bi-person-fill"></i></span>
-                            <span class="notif-tab-name">Account</span>
+                            <span class="notif-tab-name"><?= t('Account') ?></span>
                         </div>
                     </div>
 
@@ -2578,8 +2633,8 @@ location /_wl/ {
                             <div class="d-flex align-items-center gap-2">
                                 <span class="notif-panel-icon notif-icon-push" style="width:32px;height:32px;font-size:14px"><i class="bi bi-bell-slash-fill" id="snooze-icon"></i></span>
                                 <div>
-                                    <div style="font-size:13px;font-weight:600;color:var(--text)">Snooze all notifications</div>
-                                    <div style="font-size:11px;color:var(--text-dim)" id="snooze-status-text">All notifications active</div>
+                                    <div style="font-size:13px;font-weight:600;color:var(--text)"><?= t('Snooze all notifications') ?></div>
+                                    <div style="font-size:11px;color:var(--text-dim)" id="snooze-status-text"><?= t('All notifications active') ?></div>
                                 </div>
                             </div>
                             <button class="btn btn-sm" id="snooze-cancel-btn" style="display:none;border-color:var(--red);color:var(--red);font-size:11px" onclick="cancelSnooze()">
@@ -2598,7 +2653,7 @@ location /_wl/ {
                 <!-- ── Eventos (qué notificar) ────────────────────────── -->
                 <div class="card mb-3" id="notif-events-card">
                     <div class="card-body">
-                        <div class="sec-label mb-3">What to notify?</div>
+                        <div class="sec-label mb-3"><?= t('What to notify?') ?></div>
                         <div class="nevt-grid">
 
                             <label class="nevt-row">
@@ -2606,7 +2661,7 @@ location /_wl/ {
                                     <span class="nevt-dot" style="background:#f85149"></span>
                                     <div>
                                         <div class="nevt-name">Server offline</div>
-                                        <div class="nevt-desc">When a host stops responding to ping</div>
+                                        <div class="nevt-desc"><?= t('When a host stops responding to ping') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -2620,7 +2675,7 @@ location /_wl/ {
                                     <span class="nevt-dot" style="background:#3fb950"></span>
                                     <div>
                                         <div class="nevt-name">Server online</div>
-                                        <div class="nevt-desc">When a host comes back online</div>
+                                        <div class="nevt-desc"><?= t('When a host comes back online') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -2648,7 +2703,7 @@ location /_wl/ {
                                     <span class="nevt-dot" style="background:#79c0ff"></span>
                                     <div>
                                         <div class="nevt-name">Idle shutdown</div>
-                                        <div class="nevt-desc">Automatic shutdown due to detected inactivity</div>
+                                        <div class="nevt-desc"><?= t('Automatic shutdown due to detected inactivity') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -2661,8 +2716,8 @@ location /_wl/ {
                                 <div class="nevt-info">
                                     <span class="nevt-dot" style="background:#f78166"></span>
                                     <div>
-                                        <div class="nevt-name">Host didn't boot</div>
-                                        <div class="nevt-desc">Wake Proxy exhausted the boot timeout without a response</div>
+                                        <div class="nevt-name"><?= t('Host didn\'t boot') ?></div>
+                                        <div class="nevt-desc"><?= t('Wake Proxy exhausted the boot timeout without a response') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -2676,7 +2731,7 @@ location /_wl/ {
                                     <span class="nevt-dot" style="background:#8b949e"></span>
                                     <div>
                                         <div class="nevt-name">Guest in unknown state</div>
-                                        <div class="nevt-desc">VM or LXC in unknown state for more than X minutes</div>
+                                        <div class="nevt-desc"><?= t('VM or LXC in unknown state for more than X minutes') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -2718,7 +2773,7 @@ location /_wl/ {
                         <!-- Configuración avanzada en fila -->
                         <div class="nevt-advanced">
                             <div class="nevt-adv-item">
-                                <span class="nevt-adv-label">Batching</span>
+                                <span class="nevt-adv-label"><?= t('Batching') ?></span>
                                 <input type="number" id="notif-down-delay" class="form-control form-control-sm font-mono"
                                        min="0" max="300" style="width:60px" placeholder="30"
                                        onchange="saveNotifyTimings()">
@@ -2726,7 +2781,7 @@ location /_wl/ {
                             </div>
                             <div class="nevt-adv-sep"></div>
                             <div class="nevt-adv-item">
-                                <span class="nevt-adv-label">Unknown threshold</span>
+                                <span class="nevt-adv-label"><?= t('Unknown threshold') ?></span>
                                 <input type="number" id="notif-unknown-min" class="form-control form-control-sm font-mono"
                                        min="1" max="120" style="width:60px" placeholder="10"
                                        onchange="saveNotifyTimings()">
@@ -2745,7 +2800,7 @@ location /_wl/ {
                     <div class="notif-tab-item active" id="nt-tab-push" onclick="ntSwitch('push')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap notif-icon-push"><i class="bi bi-bell-fill"></i></span>
-                            <span class="notif-tab-name">Push</span>
+                            <span class="notif-tab-name"><?= t('Push') ?></span>
                         </div>
                         <div class="form-check form-switch mb-0" onclick="event.stopPropagation()">
                             <input class="form-check-input" type="checkbox" id="push-enabled"
@@ -2768,8 +2823,8 @@ location /_wl/ {
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap notif-icon-email"><i class="bi bi-envelope-fill"></i></span>
                             <div>
-                                <span class="notif-tab-name">Email</span>
-                                <div style="font-size:10px;color:var(--amber);line-height:1.2;margin-top:1px"><i class="bi bi-key-fill me-1"></i>Account recovery</div>
+                                <span class="notif-tab-name"><?= t('Email') ?></span>
+                                <div style="font-size:10px;color:var(--amber);line-height:1.2;margin-top:1px"><i class="bi bi-key-fill me-1"></i><?= t('Account recovery') ?></div>
                             </div>
                         </div>
                         <div class="form-check form-switch mb-0" onclick="event.stopPropagation()">
@@ -2781,7 +2836,7 @@ location /_wl/ {
                     <div class="notif-tab-item" id="nt-tab-tpl" onclick="ntSwitch('tpl')">
                         <div class="notif-tab-btn">
                             <span class="notif-tab-icon-wrap notif-icon-tpl"><i class="bi bi-stars"></i></span>
-                            <span class="notif-tab-name">AI + Templates</span>
+                            <span class="notif-tab-name"><?= t('AI + Templates') ?></span>
                         </div>
                     </div>
 
@@ -2793,8 +2848,8 @@ location /_wl/ {
                         <div class="d-flex align-items-center gap-2 mb-3">
                             <span class="notif-panel-icon notif-icon-push"><i class="bi bi-bell-fill"></i></span>
                             <div>
-                                <div class="push-hdr-title">Push Notifications</div>
-                                <div class="push-hdr-sub">Alerts on your phone even when the app is closed · <strong><u>Requires HTTPS</u></strong> and PHP 8.1+</div>
+                                <div class="push-hdr-title"><?= t('Push Notifications') ?></div>
+                                <div class="push-hdr-sub">Alerts on your phone even when the app is closed · <strong><u><?= t('Requires HTTPS') ?></u></strong> and PHP 8.1+</div>
                             </div>
                         </div>
                         <div class="d-flex align-items-center justify-content-between">
@@ -2804,7 +2859,7 @@ location /_wl/ {
                         </div>
                         <div class="d-flex align-items-center justify-content-between mt-3 pt-2" style="border-top:1px solid var(--border-sub)">
                             <span style="font-size:11px;color:var(--text-dim)">
-                                <i class="bi bi-phone me-1"></i>Subscribed devices: <strong id="push-device-count">—</strong>
+                                <i class="bi bi-phone me-1"></i><?= t('Subscribed devices:') ?> <strong id="push-device-count">—</strong>
                             </span>
                             <button class="btn btn-sm btn-outline-secondary" onclick="sendTestPush()">
                                 <i class="bi bi-send me-1"></i>Test
@@ -2819,8 +2874,8 @@ location /_wl/ {
                         <div class="d-flex align-items-center gap-2 mb-3">
                             <span class="notif-panel-icon notif-icon-tg"><i class="bi bi-telegram"></i></span>
                             <div>
-                                <div class="push-hdr-title">Telegram Bot</div>
-                                <div class="push-hdr-sub">Messages via Telegram Bot API</div>
+                                <div class="push-hdr-title"><?= t('Telegram Bot') ?></div>
+                                <div class="push-hdr-sub"><?= t('Messages via Telegram Bot API') ?></div>
                             </div>
                         </div>
                         <div class="mb-2">
@@ -2860,7 +2915,7 @@ location /_wl/ {
                             <span class="notif-panel-icon notif-icon-email"><i class="bi bi-envelope-fill"></i></span>
                             <div>
                                 <div class="push-hdr-title">Email</div>
-                                <div class="push-hdr-sub">Alerts by email</div>
+                                <div class="push-hdr-sub"><?= t('Alerts by email') ?></div>
                             </div>
                         </div>
 
@@ -2898,7 +2953,7 @@ location /_wl/ {
                             <div class="d-flex align-items-center gap-2">
                                 <span class="notif-panel-icon" style="background:linear-gradient(135deg,#a371f7 0%,#7c3aed 100%);color:#fff"><i class="bi bi-stars"></i></span>
                                 <div>
-                                    <div class="push-hdr-title">AI-generated messages</div>
+                                    <div class="push-hdr-title"><?= t('AI-generated messages') ?></div>
                                     <div class="push-hdr-sub">Generates contextual messages · Falls back to templates on failure</div>
                                 </div>
                             </div>
@@ -2910,7 +2965,7 @@ location /_wl/ {
                         <!-- ── Config IA ────────────────────────────────── -->
                         <div id="ai-config-body">
                             <div class="form-row mb-2">
-                                <span class="form-label">Provider</span>
+                                <span class="form-label"><?= t('Provider') ?></span>
                                 <select id="ai-provider" class="form-control form-control-sm" style="max-width:220px" onchange="updateAiPlaceholder(this.value); _debounce('ai', saveAiConfig, 0)">
                                     <option value="openai">OpenAI</option>
                                     <option value="anthropic">Anthropic (Claude)</option>
@@ -2918,7 +2973,7 @@ location /_wl/ {
                                 </select>
                             </div>
                             <div class="form-row mb-2">
-                                <span class="form-label">Model</span>
+                                <span class="form-label"><?= t('Model') ?></span>
                                 <input id="ai-model" class="form-control form-control-sm" placeholder="gpt-4o-mini  /  claude-haiku-4-5" style="max-width:260px"
                                        oninput="_debounce('ai', saveAiConfig)">
                             </div>
@@ -2930,44 +2985,44 @@ location /_wl/ {
 
                             <!-- ── Personalización ─────────────────── -->
                             <div style="border-top:1px solid var(--border-sub);margin:14px 0 10px;padding-top:10px">
-                                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-dim);margin-bottom:10px">Customization</div>
+                                <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text-dim);margin-bottom:10px"><?= t('Customization') ?></div>
 
                                 <!-- Toggles en grilla -->
                                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-bottom:12px">
                                     <label class="d-flex align-items-center gap-2" style="cursor:pointer;font-size:12px;color:var(--text-muted)">
                                         <input type="checkbox" id="ai-use-emojis" class="form-check-input mt-0" onchange="_debounce('ai', saveAiConfig, 0)">
-                                        <span>Use emojis</span>
+                                        <span><?= t('Use emojis') ?></span>
                                     </label>
                                     <label class="d-flex align-items-center gap-2" style="cursor:pointer;font-size:12px;color:var(--text-muted)">
                                         <input type="checkbox" id="ai-highlight" class="form-check-input mt-0" onchange="_debounce('ai', saveAiConfig, 0)">
-                                        <span>Highlight host / IP / time</span>
+                                        <span><?= t('Highlight host / IP / time') ?></span>
                                     </label>
                                     <label class="d-flex align-items-center gap-2" style="cursor:pointer;font-size:12px;color:var(--text-muted)">
                                         <input type="checkbox" id="ai-no-repeat" class="form-check-input mt-0" onchange="_debounce('ai', saveAiConfig, 0)">
-                                        <span>Vary messages</span>
+                                        <span><?= t('Vary messages') ?></span>
                                     </label>
                                     <div class="d-flex align-items-center gap-2">
-                                        <span style="font-size:12px;color:var(--text-muted)">Tone</span>
+                                        <span style="font-size:12px;color:var(--text-muted)"><?= t('Tone') ?></span>
                                         <select id="ai-tone" class="form-control form-control-sm" style="max-width:120px;font-size:11px" onchange="_debounce('ai', saveAiConfig, 0)">
-                                            <option value="informal">Informal</option>
-                                            <option value="formal">Formal</option>
+                                            <option value="informal"><?= t('Informal') ?></option>
+                                            <option value="formal"><?= t('Formal') ?></option>
                                         </select>
                                     </div>
                                     <div class="d-flex align-items-center gap-2">
-                                        <span style="font-size:12px;color:var(--text-muted)">Language</span>
+                                        <span style="font-size:12px;color:var(--text-muted)"><?= t('Language') ?></span>
                                         <select id="ai-language" class="form-control form-control-sm" style="max-width:130px;font-size:11px" onchange="_debounce('ai', saveAiConfig, 0)">
-                                            <option value="en">English</option>
-                                            <option value="es">Spanish</option>
-                                            <option value="pt">Portuguese</option>
-                                            <option value="fr">French</option>
-                                            <option value="de">German</option>
-                                            <option value="it">Italian</option>
+                                            <option value="en"><?= t('English') ?></option>
+                                            <option value="es"><?= t('Spanish') ?></option>
+                                            <option value="pt"><?= t('Portuguese') ?></option>
+                                            <option value="fr"><?= t('French') ?></option>
+                                            <option value="de"><?= t('German') ?></option>
+                                            <option value="it"><?= t('Italian') ?></option>
                                         </select>
                                     </div>
                                 </div>
 
                                 <!-- Contexto extra -->
-                                <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">Homelab context <span style="color:var(--text-dim)">(optional)</span></div>
+                                <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px"><?= t('Homelab context') ?> <span style="color:var(--text-dim)">(<?= t('optional') ?>)</span></div>
                                 <textarea id="ai-extra-context" class="form-control form-control-sm" rows="3"
                                           style="font-size:11px;resize:vertical;line-height:1.6"
                                           placeholder="E.g.: I have 3 Proxmox servers at home, a NAS with TrueNAS and an offsite backup. srv-backup is critical. I prefer direct, to-the-point messages."
@@ -2975,7 +3030,7 @@ location /_wl/ {
 
                                 <!-- Info: contexto enviado automáticamente -->
                                 <div class="info-box mt-2" style="font-size:11px">
-                                    <span style="color:var(--text-dim)">The AI automatically receives: event, hostname, IP, <b>cause</b> (you shut it down / schedule / idle / unexpected), date and time.</span>
+                                    <span style="color:var(--text-dim)"><?= t('The AI automatically receives: event, hostname, IP,') ?> <b><?= t('cause') ?></b> <?= t('(you shut it down / schedule / idle / unexpected), date and time.') ?></span>
                                 </div>
                             </div>
 
@@ -3022,16 +3077,16 @@ location /_wl/ {
 
                         <!-- Placeholder reference -->
                         <div class="info-box mt-2" style="font-size:11px">
-                            <div style="font-weight:600;margin-bottom:6px;color:var(--text-muted)">Available placeholders</div>
+                            <div style="font-weight:600;margin-bottom:6px;color:var(--text-muted)"><?= t('Available placeholders') ?></div>
                             <div style="display:grid;grid-template-columns:auto 1fr;gap:3px 12px;line-height:1.8">
                                 <code>{hostname}</code><span style="color:var(--text-dim)">Server name — e.g.: <em>pve01</em></span>
                                 <code>{ip}</code><span style="color:var(--text-dim)">Server IP — e.g.: <em>192.168.1.10</em></span>
                                 <code>{datetime}</code><span style="color:var(--text-dim)">Date and time — e.g.: <em>02/05/2026 14:35</em></span>
                                 <code>{time}</code><span style="color:var(--text-dim)">Time only — e.g.: <em>14:35</em></span>
-                                <code>{saludo}</code><span style="color:var(--text-dim)">Good morning / Good afternoon / Good evening</span>
+                                <code>{saludo}</code><span style="color:var(--text-dim)"><?= t('Good morning / Good afternoon / Good evening') ?></span>
                                 <code>{momento}</code><span style="color:var(--text-dim)">in the morning / at midday / in the afternoon / at dawn</span>
-                                <code>{title}</code><span style="color:var(--text-dim)">Event title</span>
-                                <code>{body}</code><span style="color:var(--text-dim)">Event detail</span>
+                                <code>{title}</code><span style="color:var(--text-dim)"><?= t('Event title') ?></span>
+                                <code>{body}</code><span style="color:var(--text-dim)"><?= t('Event detail') ?></span>
                             </div>
                             <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-sub);color:var(--text-dim)">
                                 Separate variants with <code>---</code> on its own line · One is chosen at random
@@ -3052,16 +3107,16 @@ location /_wl/ {
                 <!-- ════ Panel: Sistema ══════════════════════════════════ -->
                 <div id="sp-panel-sistema" style="display:none">
 
-                    <div class="sys-sep"><span class="sys-sep-label">General</span><span class="sys-sep-line"></span></div>
+                    <div class="sys-sep"><span class="sys-sep-label"><?= t('General') ?></span><span class="sys-sep-line"></span></div>
                     <div>
 
                         <div class="row g-3">
                             <div class="col-12 col-md-6">
                                 <div class="card h-100">
                                     <div class="card-body">
-                                        <div class="sec-label">Base URL</div>
-                                        <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px">Public address of WakeLab — used in emails, idle scripts, etc.</p>
-                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-link-45deg me-1"></i>WakeLab URL</label>
+                                        <div class="sec-label"><?= t('Base URL') ?></div>
+                                        <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px"><?= t('Public address of WakeLab — used in emails, idle scripts, etc.') ?></p>
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-link-45deg me-1"></i><?= t('WakeLab URL') ?></label>
                                         <input type="url" id="cfg-wakelab-url" class="form-control form-control-sm font-mono"
                                                placeholder="https://wakelab.tudominio.com"
                                                oninput="_debounce('wakelab-url', saveWakelabUrl)">
@@ -3071,11 +3126,11 @@ location /_wl/ {
                             <div class="col-12 col-md-6">
                                 <div class="card h-100">
                                     <div class="card-body">
-                                        <div class="sec-label">Global SSH</div>
-                                        <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px">Default values inherited by all hosts.</p>
+                                        <div class="sec-label"><?= t('Global SSH') ?></div>
+                                        <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px"><?= t('Default values inherited by all hosts.') ?></p>
                                         <div class="row g-2">
                                             <div class="col-8">
-                                                <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i>User</label>
+                                                <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i><?= t('User') ?></label>
                                                 <input type="text" id="cfg-ssh-user" class="form-control form-control-sm font-mono" placeholder="root" value="<?= htmlspecialchars($sshDefaultUser) ?>"
                                                        oninput="_debounce('global-ssh', saveGlobalSSH)">
                                             </div>
@@ -3092,34 +3147,34 @@ location /_wl/ {
 
                         <div class="card mt-3">
                             <div class="card-body">
-                                <div class="sec-label">Timezone</div>
+                                <div class="sec-label"><?= t('Timezone') ?></div>
                                 <div class="row g-0">
                                     <div class="col-12 col-md-6">
                                         <div class="push-evt-row" style="border-bottom:none;padding-right:16px">
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-hdd-stack"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">Server TZ</span>
-                                                    <div style="font-size:11px;color:var(--text-dim)">Where the equipment is located</div>
+                                                    <span class="push-evt-label"><?= t('Server TZ') ?></span>
+                                                    <div style="font-size:11px;color:var(--text-dim)"><?= t('Where the equipment is located') ?></div>
                                                 </div>
                                             </div>
                                             <select class="form-select form-select-sm" id="ui-timezone-server" style="max-width:180px" onchange="saveServerTz(this.value)">
                                                 <option value="">— not configured —</option>
-                                                <option value="America/Argentina/Buenos_Aires" <?= $serverTimezone==='America/Argentina/Buenos_Aires'?'selected':'' ?>>Argentina (BUE)</option>
-                                                <option value="America/New_York" <?= $serverTimezone==='America/New_York'?'selected':'' ?>>New York (EST)</option>
-                                                <option value="America/Chicago" <?= $serverTimezone==='America/Chicago'?'selected':'' ?>>Chicago (CST)</option>
-                                                <option value="America/Denver" <?= $serverTimezone==='America/Denver'?'selected':'' ?>>Denver (MST)</option>
-                                                <option value="America/Los_Angeles" <?= $serverTimezone==='America/Los_Angeles'?'selected':'' ?>>Los Angeles (PST)</option>
+                                                <option value="America/Argentina/Buenos_Aires" <?= $serverTimezone==='America/Argentina/Buenos_Aires'?'selected':'' ?>><?= t('Argentina (BUE)') ?></option>
+                                                <option value="America/New_York" <?= $serverTimezone==='America/New_York'?'selected':'' ?>><?= t('New York (EST)') ?></option>
+                                                <option value="America/Chicago" <?= $serverTimezone==='America/Chicago'?'selected':'' ?>><?= t('Chicago (CST)') ?></option>
+                                                <option value="America/Denver" <?= $serverTimezone==='America/Denver'?'selected':'' ?>><?= t('Denver (MST)') ?></option>
+                                                <option value="America/Los_Angeles" <?= $serverTimezone==='America/Los_Angeles'?'selected':'' ?>><?= t('Los Angeles (PST)') ?></option>
                                                 <option value="America/Sao_Paulo" <?= $serverTimezone==='America/Sao_Paulo'?'selected':'' ?>>São Paulo (BRT)</option>
-                                                <option value="Europe/London" <?= $serverTimezone==='Europe/London'?'selected':'' ?>>London (GMT)</option>
-                                                <option value="Europe/Paris" <?= $serverTimezone==='Europe/Paris'?'selected':'' ?>>Paris / Madrid (CET)</option>
-                                                <option value="Europe/Berlin" <?= $serverTimezone==='Europe/Berlin'?'selected':'' ?>>Berlin (CET)</option>
-                                                <option value="Europe/Moscow" <?= $serverTimezone==='Europe/Moscow'?'selected':'' ?>>Moscow (MSK)</option>
-                                                <option value="Asia/Dubai" <?= $serverTimezone==='Asia/Dubai'?'selected':'' ?>>Dubai (GST)</option>
-                                                <option value="Asia/Kolkata" <?= $serverTimezone==='Asia/Kolkata'?'selected':'' ?>>India (IST)</option>
-                                                <option value="Asia/Shanghai" <?= $serverTimezone==='Asia/Shanghai'?'selected':'' ?>>China (CST)</option>
-                                                <option value="Asia/Tokyo" <?= $serverTimezone==='Asia/Tokyo'?'selected':'' ?>>Tokyo (JST)</option>
-                                                <option value="Australia/Sydney" <?= $serverTimezone==='Australia/Sydney'?'selected':'' ?>>Sydney (AEDT)</option>
+                                                <option value="Europe/London" <?= $serverTimezone==='Europe/London'?'selected':'' ?>><?= t('London (GMT)') ?></option>
+                                                <option value="Europe/Paris" <?= $serverTimezone==='Europe/Paris'?'selected':'' ?>><?= t('Paris / Madrid (CET)') ?></option>
+                                                <option value="Europe/Berlin" <?= $serverTimezone==='Europe/Berlin'?'selected':'' ?>><?= t('Berlin (CET)') ?></option>
+                                                <option value="Europe/Moscow" <?= $serverTimezone==='Europe/Moscow'?'selected':'' ?>><?= t('Moscow (MSK)') ?></option>
+                                                <option value="Asia/Dubai" <?= $serverTimezone==='Asia/Dubai'?'selected':'' ?>><?= t('Dubai (GST)') ?></option>
+                                                <option value="Asia/Kolkata" <?= $serverTimezone==='Asia/Kolkata'?'selected':'' ?>><?= t('India (IST)') ?></option>
+                                                <option value="Asia/Shanghai" <?= $serverTimezone==='Asia/Shanghai'?'selected':'' ?>><?= t('China (CST)') ?></option>
+                                                <option value="Asia/Tokyo" <?= $serverTimezone==='Asia/Tokyo'?'selected':'' ?>><?= t('Tokyo (JST)') ?></option>
+                                                <option value="Australia/Sydney" <?= $serverTimezone==='Australia/Sydney'?'selected':'' ?>><?= t('Sydney (AEDT)') ?></option>
                                                 <option value="UTC" <?= $serverTimezone==='UTC'?'selected':'' ?>>UTC</option>
                                             </select>
                                         </div>
@@ -3129,27 +3184,27 @@ location /_wl/ {
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-globe"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">My timezone</span>
+                                                    <span class="push-evt-label"><?= t('My timezone') ?></span>
                                                     <div style="font-size:11px;color:var(--text-dim)">Where you are — changes the display</div>
                                                 </div>
                                             </div>
                                             <select class="form-select form-select-sm" id="ui-timezone" style="max-width:180px" onchange="saveUiPref('timezone', this.value)">
                                                 <option value="">— same as server —</option>
-                                                <option value="America/Argentina/Buenos_Aires">Argentina (BUE)</option>
-                                                <option value="America/New_York">New York (EST)</option>
-                                                <option value="America/Chicago">Chicago (CST)</option>
-                                                <option value="America/Denver">Denver (MST)</option>
-                                                <option value="America/Los_Angeles">Los Angeles (PST)</option>
+                                                <option value="America/Argentina/Buenos_Aires"><?= t('Argentina (BUE)') ?></option>
+                                                <option value="America/New_York"><?= t('New York (EST)') ?></option>
+                                                <option value="America/Chicago"><?= t('Chicago (CST)') ?></option>
+                                                <option value="America/Denver"><?= t('Denver (MST)') ?></option>
+                                                <option value="America/Los_Angeles"><?= t('Los Angeles (PST)') ?></option>
                                                 <option value="America/Sao_Paulo">São Paulo (BRT)</option>
-                                                <option value="Europe/London">London (GMT)</option>
-                                                <option value="Europe/Paris">Paris / Madrid (CET)</option>
-                                                <option value="Europe/Berlin">Berlin (CET)</option>
-                                                <option value="Europe/Moscow">Moscow (MSK)</option>
-                                                <option value="Asia/Dubai">Dubai (GST)</option>
-                                                <option value="Asia/Kolkata">India (IST)</option>
-                                                <option value="Asia/Shanghai">China (CST)</option>
-                                                <option value="Asia/Tokyo">Tokyo (JST)</option>
-                                                <option value="Australia/Sydney">Sydney (AEDT)</option>
+                                                <option value="Europe/London"><?= t('London (GMT)') ?></option>
+                                                <option value="Europe/Paris"><?= t('Paris / Madrid (CET)') ?></option>
+                                                <option value="Europe/Berlin"><?= t('Berlin (CET)') ?></option>
+                                                <option value="Europe/Moscow"><?= t('Moscow (MSK)') ?></option>
+                                                <option value="Asia/Dubai"><?= t('Dubai (GST)') ?></option>
+                                                <option value="Asia/Kolkata"><?= t('India (IST)') ?></option>
+                                                <option value="Asia/Shanghai"><?= t('China (CST)') ?></option>
+                                                <option value="Asia/Tokyo"><?= t('Tokyo (JST)') ?></option>
+                                                <option value="Australia/Sydney"><?= t('Sydney (AEDT)') ?></option>
                                                 <option value="UTC">UTC</option>
                                             </select>
                                         </div>
@@ -3161,12 +3216,12 @@ location /_wl/ {
                     </div>
 
                     <!-- Timings -->
-                    <div class="sys-sep"><span class="sys-sep-label">Performance</span><span class="sys-sep-line"></span></div>
+                    <div class="sys-sep"><span class="sys-sep-label"><?= t('Performance') ?></span><span class="sys-sep-line"></span></div>
                     <div id="sys-panel-tiempos">
 
                         <div class="card">
                             <div class="card-body">
-                                <div class="sec-label">Polling and timeouts</div>
+                                <div class="sec-label"><?= t('Polling and timeouts') ?></div>
                                 <div class="row g-3 mt-1">
                                     <div class="col-6">
                                         <label class="form-label" style="font-size:12px;color:var(--text-muted)">
@@ -3215,18 +3270,18 @@ location /_wl/ {
                     </div><!-- /#sys-panel-tiempos -->
 
                     <!-- Interface + Kiosk -->
-                    <div class="sys-sep"><span class="sys-sep-label">Interface</span><span class="sys-sep-line"></span></div>
+                    <div class="sys-sep"><span class="sys-sep-label"><?= t('Interface') ?></span><span class="sys-sep-line"></span></div>
                     <div id="sys-panel-ui">
                         <div class="card">
                             <div class="card-body">
-                                <div class="sec-label">Display preferences</div>
+                                <div class="sec-label"><?= t('Display preferences') ?></div>
 
                                 <div class="push-evt-row">
                                     <div class="push-evt-info">
                                         <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-eye-slash"></i></span>
                                         <div>
-                                            <span class="push-evt-label">Hide offline servers</span>
-                                            <div style="font-size:11px;color:var(--text-dim)">Hides the card of powered-off hosts in the dashboard</div>
+                                            <span class="push-evt-label"><?= t('Hide offline servers') ?></span>
+                                            <div style="font-size:11px;color:var(--text-dim)"><?= t('Hides the card of powered-off hosts in the dashboard') ?></div>
                                         </div>
                                     </div>
                                     <div class="form-check form-switch mb-0">
@@ -3239,8 +3294,8 @@ location /_wl/ {
                                     <div class="push-evt-info">
                                         <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-bar-chart-line"></i></span>
                                         <div>
-                                            <span class="push-evt-label">Hide metrics</span>
-                                            <div style="font-size:11px;color:var(--text-dim)">Hides CPU/RAM/Disk and does not query the server for them</div>
+                                            <span class="push-evt-label"><?= t('Hide metrics') ?></span>
+                                            <div style="font-size:11px;color:var(--text-dim)"><?= t('Hides CPU/RAM/Disk and does not query the server for them') ?></div>
                                         </div>
                                     </div>
                                     <div class="form-check form-switch mb-0">
@@ -3253,8 +3308,8 @@ location /_wl/ {
                                     <div class="push-evt-info">
                                         <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-chevron-bar-contract"></i></span>
                                         <div>
-                                            <span class="push-evt-label">Auto-collapse VMs</span>
-                                            <div style="font-size:11px;color:var(--text-dim)">If all VMs/LXCs on a host are powered off, collapses the section automatically</div>
+                                            <span class="push-evt-label"><?= t('Auto-collapse VMs') ?></span>
+                                            <div style="font-size:11px;color:var(--text-dim)"><?= t('If all VMs/LXCs on a host are powered off, collapses the section automatically') ?></div>
                                         </div>
                                     </div>
                                     <div class="form-check form-switch mb-0">
@@ -3266,12 +3321,12 @@ location /_wl/ {
                                 <div class="push-evt-row">
                                     <div class="push-evt-info">
                                         <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-layout-text-window"></i></span>
-                                        <span class="push-evt-label">Density</span>
+                                        <span class="push-evt-label"><?= t('Density') ?></span>
                                     </div>
                                     <select class="form-select form-select-sm" id="ui-density" style="max-width:130px"
                                             onchange="saveUiPref('density', this.value)">
-                                        <option value="normal">Normal</option>
-                                        <option value="compact">Compact</option>
+                                        <option value="normal"><?= t('Normal') ?></option>
+                                        <option value="compact"><?= t('Compact') ?></option>
                                     </select>
                                 </div>
 
@@ -3292,10 +3347,10 @@ location /_wl/ {
                     ?>
                     <div class="card mt-3">
                         <div class="card-body">
-                            <div class="sec-label">Rack / Kiosk URL</div>
+                            <div class="sec-label"><?= t('Rack / Kiosk URL') ?></div>
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px">
-                                Open this URL on a dedicated display — no login required.
-                                Keep it private (LAN only).
+                                <?= t('Open this URL on a dedicated display — no login required.') ?>
+                                <?= t('Keep it private (LAN only).') ?>
                             </p>
                             <div class="d-flex gap-2 align-items-center mb-2">
                                 <input type="text" id="kiosk-token-input" class="form-control form-control-sm font-mono"
@@ -3315,7 +3370,7 @@ location /_wl/ {
                                 </a>
                             </div>
                             <?php else: ?>
-                            <p style="font-size:11px;color:var(--text-dim)">Generate a token to get the kiosk URL.</p>
+                            <p style="font-size:11px;color:var(--text-dim)"><?= t('Generate a token to get the kiosk URL.') ?></p>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -3324,7 +3379,7 @@ location /_wl/ {
                     <!-- Wake Proxy settings are in sp-panel-wakeproxy (top-level tab) -->
 
                     <!-- Admin -->
-                    <div class="sys-sep"><span class="sys-sep-label">Admin</span><span class="sys-sep-line"></span></div>
+                    <div class="sys-sep"><span class="sys-sep-label"><?= t('Admin') ?></span><span class="sys-sep-line"></span></div>
                     <div id="sys-panel-admin">
                         <div class="row g-3">
                             <div class="col-12 col-md-6">
@@ -3335,8 +3390,8 @@ location /_wl/ {
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-journal-text"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">Max retention</span>
-                                                    <div style="font-size:11px;color:var(--text-dim)">Events in DB — oldest are removed when limit is exceeded</div>
+                                                    <span class="push-evt-label"><?= t('Max retention') ?></span>
+                                                    <div style="font-size:11px;color:var(--text-dim)"><?= t('Events in DB — oldest are removed when limit is exceeded') ?></div>
                                                 </div>
                                             </div>
                                             <div class="d-flex align-items-center gap-2">
@@ -3360,14 +3415,14 @@ location /_wl/ {
                             <div class="col-12 col-md-6">
                                 <div class="card h-100">
                                     <div class="card-body">
-                                        <div class="sec-label">Debug</div>
+                                        <div class="sec-label"><?= t('Debug') ?></div>
 
                                         <div class="push-evt-row">
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-bug"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">Debug mode</span>
-                                                    <div style="font-size:11px;color:var(--text-dim)">Shows the Debug accordion on each server</div>
+                                                    <span class="push-evt-label"><?= t('Debug mode') ?></span>
+                                                    <div style="font-size:11px;color:var(--text-dim)"><?= t('Shows the Debug accordion on each server') ?></div>
                                                 </div>
                                             </div>
                                             <div class="form-check form-switch mb-0">
@@ -3381,8 +3436,8 @@ location /_wl/ {
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-plug"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">Debug webhook UPS</span>
-                                                    <div style="font-size:11px;color:var(--text-dim)">Logs each incoming request to the webhook (useful for diagnosing Nutify)</div>
+                                                    <span class="push-evt-label"><?= t('Debug webhook UPS') ?></span>
+                                                    <div style="font-size:11px;color:var(--text-dim)"><?= t('Logs each incoming request to the webhook (useful for diagnosing Nutify)') ?></div>
                                                 </div>
                                             </div>
                                             <div class="form-check form-switch mb-0">
@@ -3396,8 +3451,8 @@ location /_wl/ {
                                             <div class="push-evt-info">
                                                 <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-arrow-clockwise"></i></span>
                                                 <div>
-                                                    <span class="push-evt-label">Force cache refresh</span>
-                                                    <div style="font-size:11px;color:var(--text-dim)">Invalidates the cache and queries immediately</div>
+                                                    <span class="push-evt-label"><?= t('Force cache refresh') ?></span>
+                                                    <div style="font-size:11px;color:var(--text-dim)"><?= t('Invalidates the cache and queries immediately') ?></div>
                                                 </div>
                                             </div>
                                             <button class="btn btn-sm btn-outline-secondary" onclick="manualSync()">
@@ -3411,35 +3466,35 @@ location /_wl/ {
                             <div class="col-12">
                                 <div class="card">
                                     <div class="card-body">
-                                        <div class="sec-label">Backup / Restore</div>
+                                        <div class="sec-label"><?= t('Backup / Restore') ?></div>
                                         <div class="row g-3 mt-1">
                                             <!-- Export -->
                                             <div class="col-12 col-md-6">
                                                 <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
-                                                    <i class="bi bi-download me-1"></i><strong>Export</strong> — downloads a JSON with all servers, schedules, settings and credentials.
+                                                    <i class="bi bi-download me-1"></i><strong><?= t('Export') ?></strong> — <?= t('downloads a JSON with all servers, schedules, settings and credentials.') ?>
                                                 </div>
                                                 <div class="d-flex gap-2 align-items-center">
                                                     <input type="password" id="cfg-export-pass" class="form-control form-control-sm font-mono"
-                                                           placeholder="Password (optional)" autocomplete="new-password" style="max-width:200px">
+                                                           placeholder="<?= t('Password (optional)') ?>" autocomplete="new-password" style="max-width:200px">
                                                     <button class="btn btn-sm btn-outline-primary" onclick="cfgExport()">
-                                                        <i class="bi bi-download me-1"></i>Export
+                                                        <i class="bi bi-download me-1"></i><?= t('Export') ?>
                                                     </button>
                                                 </div>
-                                                <div style="font-size:11px;color:var(--text-dim);margin-top:6px">Without password the file is plaintext JSON. With password it's encrypted (AES-256-GCM).</div>
+                                                <div style="font-size:11px;color:var(--text-dim);margin-top:6px"><?= t('Without password the file is plaintext JSON. With password it\'s encrypted (AES-256-GCM).') ?></div>
                                             </div>
                                             <!-- Import -->
                                             <div class="col-12 col-md-6" style="border-left:1px solid var(--border-sub);padding-left:20px">
                                                 <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
-                                                    <i class="bi bi-upload me-1"></i><strong>Import</strong> — <span style="color:var(--red)">replaces</span> all current config with the backup.
+                                                    <i class="bi bi-upload me-1"></i><strong><?= t('Import') ?></strong> — <span style="color:var(--red)"><?= t('replaces') ?></span> <?= t('all current config with the backup.') ?>
                                                 </div>
                                                 <div class="d-flex gap-2 align-items-center flex-wrap">
                                                     <input type="file" id="cfg-import-file" accept=".json" class="form-control form-control-sm" style="max-width:220px">
                                                     <input type="password" id="cfg-import-pass" class="form-control form-control-sm font-mono"
-                                                           placeholder="Password (if encrypted)" style="max-width:180px">
+                                                           placeholder="<?= t('Password (if encrypted)') ?>" style="max-width:180px">
                                                 </div>
                                                 <div class="d-flex gap-2 mt-2">
                                                     <button class="btn btn-sm btn-outline-danger" onclick="cfgImport()">
-                                                        <i class="bi bi-upload me-1"></i>Import &amp; replace
+                                                        <i class="bi bi-upload me-1"></i><?= t('Import & replace') ?>
                                                     </button>
                                                     <span id="cfg-import-status" style="font-size:11px;color:var(--text-dim);align-self:center"></span>
                                                 </div>
@@ -3458,20 +3513,20 @@ location /_wl/ {
 
                     <div class="card">
                         <div class="card-body">
-                            <div class="sec-label">Behaviour</div>
+                            <div class="sec-label"><?= t('Behaviour') ?></div>
 
                             <div class="push-evt-row">
                                 <div class="push-evt-info">
                                     <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-play-circle"></i></span>
                                     <div>
-                                        <span class="push-evt-label">Splash</span>
-                                        <div style="font-size:11px;color:var(--text-dim)">Waiting screen while waking a service</div>
+                                        <span class="push-evt-label"><?= t('Splash') ?></span>
+                                        <div style="font-size:11px;color:var(--text-dim)"><?= t('Waiting screen while waking a service') ?></div>
                                     </div>
                                 </div>
                                 <select class="form-select form-select-sm" id="ui-splash-mode" style="max-width:130px"
                                         onchange="saveWakeSplashMode(this.value)">
-                                    <option value="detailed">Detailed</option>
-                                    <option value="simple">Simple</option>
+                                    <option value="detailed"><?= t('Detailed') ?></option>
+                                    <option value="simple"><?= t('Simple') ?></option>
                                 </select>
                             </div>
 
@@ -3479,8 +3534,8 @@ location /_wl/ {
                                 <div class="push-evt-info">
                                     <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-arrow-repeat"></i></span>
                                     <div>
-                                        <span class="push-evt-label">Automatic retries</span>
-                                        <div style="font-size:11px;color:var(--text-dim)">Attempts before showing an error in the splash</div>
+                                        <span class="push-evt-label"><?= t('Automatic retries') ?></span>
+                                        <div style="font-size:11px;color:var(--text-dim)"><?= t('Attempts before showing an error in the splash') ?></div>
                                     </div>
                                 </div>
                                 <input type="number" class="form-control form-control-sm" id="ui-splash-retries"
@@ -3492,7 +3547,7 @@ location /_wl/ {
                                 <div class="push-evt-info">
                                     <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-hourglass-split"></i></span>
                                     <div>
-                                        <span class="push-evt-label">Wake delay <span style="font-size:10px;color:var(--text-dim)">(sec)</span></span>
+                                        <span class="push-evt-label"><?= t('Wake delay') ?> <span style="font-size:10px;color:var(--text-dim)">(sec)</span></span>
                                         <div style="font-size:11px;color:var(--text-dim)">Seconds the splash waits before sending WoL — filters out health checks and bots that disconnect immediately</div>
                                     </div>
                                 </div>
@@ -3505,13 +3560,13 @@ location /_wl/ {
 
                     <div class="card mt-3">
                         <div class="card-body">
-                            <div class="sec-label">Security</div>
+                            <div class="sec-label"><?= t('Security') ?></div>
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 10px">
-                                Set this header in Nginx Proxy Manager for each proxy entry pointing to WakeLab:
+                                <?= t('Set this header in Nginx Proxy Manager for each proxy entry pointing to WakeLab:') ?>
                             </p>
                             <div style="background:var(--bg-deep);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:12px">
-                                <span style="color:var(--text-dim)">X-Wake-Proxy-Token:</span>
-                                <code style="color:var(--blue);user-select:all;margin-left:6px" id="wp-token-val">loading…</code>
+                                <span style="color:var(--text-dim)"><?= t('X-Wake-Proxy-Token:') ?></span>
+                                <code style="color:var(--blue);user-select:all;margin-left:6px" id="wp-token-val"><?= t('loading…') ?></code>
                             </div>
                             <button class="btn btn-sm btn-outline-secondary" onclick="regenWakeProxyToken(this)">
                                 <i class="bi bi-arrow-clockwise me-1"></i>Regenerate token
@@ -3521,14 +3576,14 @@ location /_wl/ {
 
                     <div class="card mt-3">
                         <div class="card-body">
-                            <div class="sec-label">Access Control</div>
+                            <div class="sec-label"><?= t('Access Control') ?></div>
 
                             <div class="push-evt-row">
                                 <div class="push-evt-info">
                                     <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-house-lock"></i></span>
                                     <div>
-                                        <span class="push-evt-label">Local network only</span>
-                                        <div style="font-size:11px;color:var(--text-dim)">Only wake servers for requests from allowed IP ranges</div>
+                                        <span class="push-evt-label"><?= t('Local network only') ?></span>
+                                        <div style="font-size:11px;color:var(--text-dim)"><?= t('Only wake servers for requests from allowed IP ranges') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -3538,7 +3593,7 @@ location /_wl/ {
                             </div>
 
                             <div id="wp-ranges-section" style="margin:8px 0 12px;display:none">
-                                <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block">Allowed IP ranges (CIDR, comma-separated)</label>
+                                <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block"><?= t('Allowed IP ranges (CIDR, comma-separated)') ?></label>
                                 <textarea class="form-control form-control-sm" id="wp-allowed-ranges" rows="2"
                                           style="font-family:monospace;font-size:12px"
                                           placeholder="192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12"
@@ -3549,8 +3604,8 @@ location /_wl/ {
                                 <div class="push-evt-info">
                                     <span class="notif-evt-icon" style="color:#8b949e"><i class="bi bi-robot"></i></span>
                                     <div>
-                                        <span class="push-evt-label">Block bots & scanners</span>
-                                        <div style="font-size:11px;color:var(--text-dim)">Block known crawlers and vulnerability scanners by User-Agent</div>
+                                        <span class="push-evt-label"><?= t('Block bots & scanners') ?></span>
+                                        <div style="font-size:11px;color:var(--text-dim)"><?= t('Block known crawlers and vulnerability scanners by User-Agent') ?></div>
                                     </div>
                                 </div>
                                 <div class="form-check form-switch mb-0">
@@ -3560,7 +3615,7 @@ location /_wl/ {
                             </div>
 
                             <div id="wp-ua-section" style="margin:8px 0 12px;display:none">
-                                <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block">Additional blocked User-Agents (one per line, partial match)</label>
+                                <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block"><?= t('Additional blocked User-Agents (one per line, partial match)') ?></label>
                                 <textarea class="form-control form-control-sm" id="wp-blocked-ua" rows="3"
                                           style="font-family:monospace;font-size:12px"
                                           placeholder="myspecialbot&#10;custom-scanner"
@@ -3607,7 +3662,7 @@ location /_wl/ {
                         <div class="col-12 col-md-6">
                             <div class="card h-100">
                                 <div class="card-body">
-                                    <div class="sec-label">Login details</div>
+                                    <div class="sec-label"><?= t('Login details') ?></div>
                                     <div class="row g-3 mt-1">
                                         <div class="col-12">
                                             <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i>Username</label>
@@ -3628,10 +3683,10 @@ location /_wl/ {
                         <div class="col-12 col-md-6">
                             <div class="card h-100">
                                 <div class="card-body">
-                                    <div class="sec-label">Change password</div>
+                                    <div class="sec-label"><?= t('Change password') ?></div>
                                     <div class="row g-3 mt-1">
                                         <div class="col-12">
-                                            <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i>Current password</label>
+                                            <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i><?= t('Current password') ?></label>
                                             <input type="password" id="acc-pass-current" class="form-control form-control-sm" autocomplete="current-password" placeholder="Required to save">
                                         </div>
                                         <div class="col-12">
@@ -3658,8 +3713,8 @@ location /_wl/ {
                     <div class="card mt-3">
                         <div class="card-body">
                             <div class="d-flex align-items-start justify-content-between mb-1">
-                                <div class="sec-label">SMTP Configuration</div>
-                                <span style="font-size:11px;color:var(--text-dim)">Used for alerts and password recovery</span>
+                                <div class="sec-label"><?= t('SMTP Configuration') ?></div>
+                                <span style="font-size:11px;color:var(--text-dim)"><?= t('Used for alerts and password recovery') ?></span>
                             </div>
                             <div style="display:flex;align-items:flex-start;gap:10px;background:color-mix(in srgb,var(--amber) 10%,transparent);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent);border-radius:8px;padding:10px 14px;margin:10px 0 16px;font-size:12px;color:var(--text-muted)">
                                 <i class="bi bi-exclamation-triangle-fill mt-1" style="color:var(--amber);flex-shrink:0"></i>
@@ -3667,7 +3722,7 @@ location /_wl/ {
                             </div>
                             <div class="row g-2 mb-2">
                                 <div class="col-12 col-md-5">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-hdd-network me-1"></i>SMTP server</label>
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-hdd-network me-1"></i><?= t('SMTP server') ?></label>
                                     <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-host" placeholder="smtp.gmail.com"
                                            oninput="_debounce('email', saveEmailSettings)">
                                 </div>
@@ -3677,26 +3732,26 @@ location /_wl/ {
                                            oninput="_debounce('email', saveEmailSettings)">
                                 </div>
                                 <div class="col-6 col-md-4">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-shield-lock me-1"></i>Encryption</label>
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-shield-lock me-1"></i><?= t('Encryption') ?></label>
                                     <select class="form-select form-select-sm" id="email-smtp-secure"
                                             onchange="_debounce('email', saveEmailSettings, 0)">
                                         <option value="tls">STARTTLS (587)</option>
                                         <option value="ssl">SSL/TLS (465)</option>
-                                        <option value="none">No encryption (25)</option>
+                                        <option value="none"><?= t('No encryption (25)') ?></option>
                                     </select>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i>SMTP user</label>
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i><?= t('SMTP user') ?></label>
                                     <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-user" placeholder="user@gmail.com"
                                            oninput="_debounce('email', saveEmailSettings)">
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i>Password / App password</label>
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i><?= t('Password / App password') ?></label>
                                     <input type="password" class="form-control form-control-sm font-mono" id="email-smtp-pass" placeholder="••••••••"
                                            oninput="_debounce('email', saveEmailSettings)">
                                 </div>
                                 <div class="col-12 col-md-7">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-envelope me-1"></i>Sender (from)</label>
+                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-envelope me-1"></i><?= t('Sender (from)') ?></label>
                                     <input type="text" class="form-control form-control-sm font-mono" id="email-from" placeholder="wakelab@tudominio.com"
                                            oninput="_debounce('email', saveEmailSettings)">
                                 </div>
@@ -3708,7 +3763,7 @@ location /_wl/ {
                             </div>
                             <div class="info-box mt-2 mb-3" style="font-size:11px">
                                 <i class="bi bi-google me-1"></i>
-                                <strong>Gmail:</strong> enable <em>App passwords</em> (Account → Security → 2-step verification).
+                                <strong><?= t('Gmail:') ?></strong> enable <em><?= t('App passwords') ?></em> (Account → Security → 2-step verification).
                             </div>
                             <div class="d-flex justify-content-end gap-2 pt-2" style="border-top:1px solid var(--border-sub)">
                                 <button class="btn btn-sm btn-outline-secondary" onclick="testEmail()">
@@ -3777,7 +3832,7 @@ location /_wl/ {
                     <div class="card mb-3" id="ups-battery-card">
                         <div class="card-body">
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-                                <div class="sec-label" style="margin-bottom:0">Battery Status</div>
+                                <div class="sec-label" style="margin-bottom:0"><?= t('Battery Status') ?></div>
                                 <div style="display:flex;align-items:center;gap:8px">
                                     <span id="ups-bat-updated" style="font-size:10px;color:var(--text-dim)"></span>
                                     <button class="btn btn-outline-secondary btn-sm" onclick="fetchUpsBatteryStatus()" style="padding:2px 8px" title="Refresh">
@@ -3789,14 +3844,14 @@ location /_wl/ {
                                 <span style="color:var(--text-dim);font-size:12px">Loading…</span>
                             </div>
                             <div style="margin-top:14px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--border-sub);padding-top:12px">
-                                <span style="font-size:11px;color:var(--text-dim);white-space:nowrap">Poll every</span>
+                                <span style="font-size:11px;color:var(--text-dim);white-space:nowrap"><?= t('Poll every') ?></span>
                                 <select id="ups-poll-interval-sel" class="form-select form-select-sm" style="width:auto;font-size:12px"
                                     onchange="setUpsPollInterval(parseInt(this.value))">
                                     <?php $upsPollSaved = intval(getSettingFallback($pdo,'ups_poll_interval_sec','300')); ?>
                                     <option value="60"  <?= $upsPollSaved===60  ?'selected':'' ?>>1 min</option>
                                     <option value="300" <?= $upsPollSaved===300 ?'selected':'' ?>>5 min</option>
                                     <option value="600" <?= $upsPollSaved===600 ?'selected':'' ?>>10 min</option>
-                                    <option value="0"   <?= $upsPollSaved===0   ?'selected':'' ?>>Manual only</option>
+                                    <option value="0"   <?= $upsPollSaved===0   ?'selected':'' ?>><?= t('Manual only') ?></option>
                                 </select>
                                 <span style="font-size:11px;color:var(--text-dim)">· on battery: every 10 s</span>
                             </div>
@@ -3812,7 +3867,7 @@ location /_wl/ {
                         <div class="card h-100">
                             <div class="card-body">
                                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-                                    <div class="sec-label" style="margin-bottom:0">NUT Auto-configure</div>
+                                    <div class="sec-label" style="margin-bottom:0"><?= t('NUT Auto-configure') ?></div>
                                     <?php if ($isConfigured): ?>
                                     <span style="font-size:11px;font-weight:600;color:var(--green);background:rgba(40,167,69,.1);border:1px solid rgba(40,167,69,.2);border-radius:20px;padding:3px 12px;display:flex;align-items:center;gap:5px">
                                         <i class="bi bi-shield-check" style="font-size:12px"></i>Active
@@ -3827,7 +3882,7 @@ location /_wl/ {
                                 <!-- ── Configured state ───────────────────── -->
                                 <div id="nut-summary">
                                     <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 20px;font-size:12px;margin-bottom:16px">
-                                        <span style="color:var(--text-dim);font-weight:600;white-space:nowrap">PVE Host</span>
+                                        <span style="color:var(--text-dim);font-weight:600;white-space:nowrap"><?= t('PVE Host') ?></span>
                                         <span style="color:var(--text)"><?= htmlspecialchars($savedPveHostname ?: 'srv-mini') ?> <span style="color:var(--text-dim)">· LXC <?= htmlspecialchars($savedVmid) ?></span></span>
                                         <span style="color:var(--text-dim);font-weight:600">UPS</span>
                                         <span style="color:var(--text);font-family:monospace"><?= htmlspecialchars($savedUps) ?></span>
@@ -3852,7 +3907,7 @@ location /_wl/ {
                                 <div id="nut-form" style="<?= $isConfigured ? 'display:none;' : '' ?>margin-top:<?= $isConfigured ? '16px' : '0' ?>">
                                     <?php if (!empty($nutMissing)): ?>
                                     <div style="background:rgba(210,153,34,.1);border:1px solid rgba(210,153,34,.25);border-radius:var(--radius);padding:10px 14px;font-size:12px;margin-bottom:14px">
-                                        <div style="font-weight:600;margin-bottom:6px;color:var(--amber)"><i class="bi bi-exclamation-triangle me-1"></i>Required before using:</div>
+                                        <div style="font-weight:600;margin-bottom:6px;color:var(--amber)"><i class="bi bi-exclamation-triangle me-1"></i><?= t('Required before using:') ?></div>
                                         <?php foreach ($nutMissing as $m): ?>
                                         <div style="padding:2px 0;color:var(--text-muted)">• <strong><?= htmlspecialchars($m['field']) ?></strong> — <?= htmlspecialchars($m['where']) ?></div>
                                         <?php endforeach; ?>
@@ -3860,15 +3915,15 @@ location /_wl/ {
                                     <?php endif; ?>
 
                                     <div class="form-row">
-                                        <span class="form-label">PVE Host</span>
+                                        <span class="form-label"><?= t('PVE Host') ?></span>
                                         <select class="form-select" id="nut-pve-id" style="max-width:200px" <?= !empty($nutMissing) || empty($pveServers) ? 'disabled' : '' ?>>
-                                            <option value="">Select...</option>
+                                            <option value=""><?= t('Select...') ?></option>
                                             <?php foreach ($pveServers as $ps): ?>
                                             <option value="<?= $ps['id'] ?>" <?= $ps['id'] == $savedPveId ? 'selected' : '' ?>><?= htmlspecialchars($ps['hostname']) ?></option>
                                             <?php endforeach; ?>
                                         </select>
                                         <?php if (empty($pveServers)): ?>
-                                        <span style="font-size:11px;color:var(--text-dim);margin-left:8px">No PVE servers registered</span>
+                                        <span style="font-size:11px;color:var(--text-dim);margin-left:8px"><?= t('No PVE servers registered') ?></span>
                                         <?php endif; ?>
                                     </div>
 
@@ -3886,7 +3941,7 @@ location /_wl/ {
                                     <div id="nut-detect-status" style="display:none;margin-top:2px;margin-bottom:6px;font-size:12px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--border)"></div>
 
                                     <div class="form-row" id="nut-ups-row" style="display:none">
-                                        <span class="form-label">UPS Name</span>
+                                        <span class="form-label"><?= t('UPS Name') ?></span>
                                         <select class="form-select" id="nut-ups-name" style="max-width:200px"
                                             onchange="fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_setting',key:'nut_last_ups_name',value:this.value})})">
                                         </select>
@@ -3907,7 +3962,7 @@ location /_wl/ {
 
                                 <?php if (!empty($nutMissing)): ?>
                                 <div style="background:rgba(210,153,34,.1);border:1px solid rgba(210,153,34,.25);border-radius:var(--radius);padding:10px 14px;font-size:12px;margin-bottom:14px">
-                                    <div style="font-weight:600;margin-bottom:6px;color:var(--amber)"><i class="bi bi-exclamation-triangle me-1"></i>Required before using:</div>
+                                    <div style="font-weight:600;margin-bottom:6px;color:var(--amber)"><i class="bi bi-exclamation-triangle me-1"></i><?= t('Required before using:') ?></div>
                                     <?php foreach ($nutMissing as $m): ?>
                                     <div style="padding:2px 0;color:var(--text-muted)">• <strong><?= htmlspecialchars($m['field']) ?></strong> — <?= htmlspecialchars($m['where']) ?></div>
                                     <?php endforeach; ?>
@@ -3915,15 +3970,15 @@ location /_wl/ {
                                 <?php endif; ?>
 
                                 <div class="form-row">
-                                    <span class="form-label">PVE Host</span>
+                                    <span class="form-label"><?= t('PVE Host') ?></span>
                                     <select class="form-select" id="nut-pve-id" style="max-width:200px" <?= !empty($nutMissing) || empty($pveServers) ? 'disabled' : '' ?>>
-                                        <option value="">Select...</option>
+                                        <option value=""><?= t('Select...') ?></option>
                                         <?php foreach ($pveServers as $ps): ?>
                                         <option value="<?= $ps['id'] ?>"><?= htmlspecialchars($ps['hostname']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                     <?php if (empty($pveServers)): ?>
-                                    <span style="font-size:11px;color:var(--text-dim);margin-left:8px">No PVE servers registered</span>
+                                    <span style="font-size:11px;color:var(--text-dim);margin-left:8px"><?= t('No PVE servers registered') ?></span>
                                     <?php endif; ?>
                                 </div>
 
@@ -3940,7 +3995,7 @@ location /_wl/ {
                                 <div id="nut-detect-status" style="display:none;margin-top:2px;margin-bottom:6px;font-size:12px;padding:8px 12px;border-radius:var(--radius);border:1px solid var(--border)"></div>
 
                                 <div class="form-row" id="nut-ups-row" style="display:none">
-                                    <span class="form-label">UPS Name</span>
+                                    <span class="form-label"><?= t('UPS Name') ?></span>
                                     <select class="form-select" id="nut-ups-name" style="max-width:200px"
                                         onchange="fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_setting',key:'nut_last_ups_name',value:this.value})})">
                                     </select>
@@ -3962,11 +4017,11 @@ location /_wl/ {
                         <div class="col-12 col-lg-6">
                         <div class="card h-100">
                             <div class="card-body">
-                                <div class="sec-label mb-3">UPS Webhook</div>
+                                <div class="sec-label mb-3"><?= t('UPS Webhook') ?></div>
 
                                 <!-- Token -->
                                 <div class="mb-3">
-                                    <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px">Authentication token</div>
+                                    <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px"><?= t('Authentication token') ?></div>
                                     <div style="background:var(--bg-deep);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;align-items:center;gap:10px">
                                         <i class="bi bi-shield-lock-fill" style="color:var(--amber);font-size:15px;flex-shrink:0"></i>
                                         <input type="text" id="ups-webhook-token"
@@ -3989,11 +4044,11 @@ location /_wl/ {
                                 <div class="mb-3">
                                     <button type="button" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none';this.querySelector('i').className='bi bi-'+(this.nextElementSibling.style.display===''?'chevron-up':'chevron-down')+' me-1'"
                                         style="background:none;border:none;padding:0;font-size:11px;color:var(--text-dim);cursor:pointer;display:flex;align-items:center;gap:0;font-weight:600;letter-spacing:.02em">
-                                        <i class="bi bi-chevron-down me-1"></i>Manual integration
+                                        <i class="bi bi-chevron-down me-1"></i><?= t('Manual integration') ?>
                                     </button>
                                     <div style="display:none;margin-top:10px">
                                         <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px">
-                                            Use these if you're connecting another system (Nutify, Home Assistant, custom scripts…).
+                                            <?= t("Use these if you're connecting another system (Nutify, Home Assistant, custom scripts…).") ?>
                                         </div>
                                         <?php
                                         $customHeaderVal = '{"X-Webhook-Token": "' . ($upsToken ?: 'YOUR_TOKEN') . '"}';
@@ -4020,11 +4075,19 @@ location /_wl/ {
 
                                 <!-- Timer -->
                                 <div class="form-row" style="border-top:1px solid var(--border-sub);padding-top:14px;margin-top:4px">
-                                    <span class="form-label">Wait timer <span class="fmodal-label-hint">seconds before shutdown (0 = immediate)</span></span>
+                                    <span class="form-label"><?= t('Wait timer') ?> <span class="fmodal-label-hint"><?= t('seconds before shutdown (0 = immediate)') ?></span></span>
                                     <input type="number" min="0" max="3600" class="form-control" style="width:90px"
                                         id="ups-delay-sec"
                                         value="<?= intval(getSettingFallback($pdo,'ups_shutdown_delay_sec','0')) ?>"
                                         oninput="_debounce('ups_delay', () => fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_setting',key:'ups_shutdown_delay_sec',value:document.getElementById('ups-delay-sec').value})}))">
+                                </div>
+                                <!-- Wake stabilize -->
+                                <div class="form-row" style="padding-top:8px">
+                                    <span class="form-label"><?= t('Wake stabilize') ?> <span class="fmodal-label-hint"><?= t('seconds of stable power before waking hosts back up (0 = immediate)') ?></span></span>
+                                    <input type="number" min="0" max="1800" class="form-control" style="width:90px"
+                                        id="ups-wake-stabilize-sec"
+                                        value="<?= intval(getSettingFallback($pdo,'ups_wake_stabilize_sec','120')) ?>"
+                                        oninput="_debounce('ups_wake_stabilize', () => fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update_setting',key:'ups_wake_stabilize_sec',value:document.getElementById('ups-wake-stabilize-sec').value})}))">
                                 </div>
                             </div>
                         </div>
@@ -4036,7 +4099,7 @@ location /_wl/ {
                     <div class="card">
                         <div class="card-body">
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-                                <div class="sec-label" style="margin-bottom:0">UPS Events</div>
+                                <div class="sec-label" style="margin-bottom:0"><?= t('UPS Events') ?></div>
                                 <button class="btn btn-outline-secondary btn-sm" onclick="loadUpsEvents(this)" id="ups-events-refresh-btn" style="padding:3px 10px">
                                     <i class="bi bi-arrow-clockwise"></i>
                                 </button>
@@ -4078,10 +4141,10 @@ location /_wl/ {
             <div class="offcanvas-body">
 
                 <div class="vm-drawer-section">
-                    <div class="vm-drawer-section-title">status</div>
+                    <div class="vm-drawer-section-title"><?= t('status') ?></div>
                     <div class="vm-drawer-metrics">
                         <div class="metric metric-row"><span class="metric-label">ID</span><span class="metric-val sm" id="vd-id">—</span></div>
-                        <div class="metric metric-row"><span class="metric-label">Status</span><span id="vd-status">—</span></div>
+                        <div class="metric metric-row"><span class="metric-label"><?= t('Status') ?></span><span id="vd-status">—</span></div>
                         <div class="metric metric-row"><span class="metric-label">CPU</span><span class="metric-val blue sm" id="vd-cpu">—</span></div>
                         <div class="metric" style="display:flex;align-items:center;justify-content:center"><span class="metric-val sm" id="vd-vcpu">—</span></div>
                     </div>
@@ -4090,7 +4153,7 @@ location /_wl/ {
                         <span id="vd-ram-txt">—</span><span id="vd-ram-pct" style="color:var(--blue)">—</span>
                     </div>
                     <div class="prog-wrap" style="height:6px"><div class="prog-bar prog-blue" id="vd-ram-bar" style="width:0%"></div></div>
-                    <div style="font-size:10px;color:var(--text-dim);margin:10px 0 3px">Disk</div>
+                    <div style="font-size:10px;color:var(--text-dim);margin:10px 0 3px"><?= t('Disk') ?></div>
                     <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-bottom:4px">
                         <span id="vd-dsk-txt">—</span><span id="vd-dsk-pct" style="color:var(--green)">—</span>
                     </div>
@@ -4098,21 +4161,21 @@ location /_wl/ {
                 </div>
 
                 <div class="vm-drawer-section">
-                    <div class="vm-drawer-section-title">actions</div>
+                    <div class="vm-drawer-section-title"><?= t('actions') ?></div>
                     <div class="vm-drawer-actions" id="vd-actions"></div>
                 </div>
 
                 <div class="vm-drawer-section" id="vd-url-section" style="display:none">
                     <div class="vm-drawer-section-title" style="display:flex;align-items:center;justify-content:space-between">
-                        web interface
-                        <button id="vd-url-toggle-btn" onclick="toggleUrlConfig()" style="background:none;border:none;color:var(--text-dim);font-size:10px;cursor:pointer">configure ▾</button>
+                        <?= t('web interface') ?>
+                        <button id="vd-url-toggle-btn" onclick="toggleUrlConfig()" style="background:none;border:none;color:var(--text-dim);font-size:10px;cursor:pointer"><?= t('configure') ?> ▾</button>
                     </div>
                     <div id="vd-url-open-row" style="display:none">
                         <a id="vd-url-open-link" href="#" target="_blank" rel="noopener"
                            class="srv-ext-link d-flex align-items-center gap-1 mt-1"
                            style="font-size:13px;opacity:.8"
                            onclick="event.preventDefault();openGuestUrl()">
-                            <i class="bi bi-arrow-up-right"></i> open interface
+                            <i class="bi bi-arrow-up-right"></i> <?= t('open interface') ?>
                         </a>
                     </div>
                     <div id="vd-url-config" class="drawer-schedule" style="display:none;margin-top:8px">
@@ -4123,7 +4186,7 @@ location /_wl/ {
                                 style="width:100%;max-width:200px">
                         </div>
                         <div style="margin-top:10px">
-                            <button class="btn btn-outline-success w-100" onclick="saveGuestMeta()">save</button>
+                            <button class="btn btn-outline-success w-100" onclick="saveGuestMeta()"><?= t('save') ?></button>
                         </div>
                     </div>
                 </div>
@@ -4131,8 +4194,8 @@ location /_wl/ {
                 <!-- Sección vinculada: visible solo cuando el guest es un host registrado -->
                 <div class="vm-drawer-section" id="vd-linked-section" style="display:none">
                     <div class="vm-drawer-section-title" style="display:flex;align-items:center;justify-content:space-between">
-                        linked server
-                        <button id="vd-linked-goto" style="background:none;border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-size:10px;color:var(--blue);cursor:pointer">go to tab →</button>
+                        <?= t('linked server') ?>
+                        <button id="vd-linked-goto" style="background:none;border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-size:10px;color:var(--blue);cursor:pointer"><?= t('go to tab →') ?></button>
                     </div>
                     <div id="vd-linked-info" style="margin-top:8px;font-size:11px;display:flex;flex-direction:column;gap:5px">
                         <!-- poblado por JS -->
@@ -4140,14 +4203,14 @@ location /_wl/ {
                 </div>
 
                 <div class="vm-drawer-section" id="vd-section-schedule">
-                    <div class="vm-drawer-section-title">boot / shutdown schedule</div>
+                    <div class="vm-drawer-section-title"><?= t('boot / shutdown schedule') ?></div>
                     <div style="display:flex;gap:8px;padding:2px 0 4px">
                         <!-- Boot block -->
                         <div style="flex:1;background:color-mix(in srgb,var(--green) 8%,transparent);border:1px solid color-mix(in srgb,var(--green) 15%,transparent);border-radius:10px;padding:10px 12px;transition:opacity .2s,border-color .2s" id="vd-boot-block">
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
                                 <div style="display:flex;align-items:center;gap:5px">
                                     <i class="bi bi-sunrise-fill" style="color:var(--green);font-size:12px"></i>
-                                    <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green)">Boot</span>
+                                    <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--green)"><?= t('Boot') ?></span>
                                 </div>
                                 <div class="form-check form-switch mb-0" style="padding:0">
                                     <input class="form-check-input" type="checkbox" role="switch" style="width:28px;height:15px;margin:0" id="vd-sch-toggle" aria-label="Enable boot schedule"
@@ -4164,14 +4227,14 @@ location /_wl/ {
                                 </div>
                             </div>
                             <div id="vd-boot-row"><?= timePair('vd-boot-time', '08:00', 'drawer-time-select', 'width:58px') ?></div>
-                            <div id="vd-boot-row-off" style="display:none;font-size:11px;color:var(--text-dim)">disabled</div>
+                            <div id="vd-boot-row-off" style="display:none;font-size:11px;color:var(--text-dim)"><?= t('disabled') ?></div>
                         </div>
                         <!-- Shutdown block -->
                         <div style="flex:1;background:color-mix(in srgb,var(--red) 8%,transparent);border:1px solid color-mix(in srgb,var(--red) 15%,transparent);border-radius:10px;padding:10px 12px;transition:opacity .2s,border-color .2s" id="vd-shut-block">
                             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
                                 <div style="display:flex;align-items:center;gap:5px">
                                     <i class="bi bi-moon-fill" style="color:var(--red);font-size:11px"></i>
-                                    <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red)">Shutdown</span>
+                                    <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red)"><?= t('Shutdown') ?></span>
                                 </div>
                                 <div class="form-check form-switch mb-0" style="padding:0">
                                     <input class="form-check-input" type="checkbox" role="switch" style="width:28px;height:15px;margin:0" id="vd-shut-toggle" aria-label="Enable shutdown schedule"
@@ -4188,7 +4251,7 @@ location /_wl/ {
                                 </div>
                             </div>
                             <div id="vd-shut-row"><?= timePair('vd-shutdown-time', '00:00', 'drawer-time-select', 'width:58px') ?></div>
-                            <div id="vd-shut-row-off" style="display:none;font-size:11px;color:var(--text-dim)">disabled</div>
+                            <div id="vd-shut-row-off" style="display:none;font-size:11px;color:var(--text-dim)"><?= t('disabled') ?></div>
                         </div>
                     </div>
                 </div>
@@ -4211,15 +4274,15 @@ location /_wl/ {
 
                         <!-- Texto central -->
                         <div class="am-body">
-                            <div class="am-title" id="modalTitle">Confirm</div>
+                            <div class="am-title" id="modalTitle"><?= t('Confirm') ?></div>
                             <div class="am-desc"  id="modalMsg"></div>
                             <div class="am-badge" id="modal-srv-badge"></div>
                         </div>
 
                         <!-- Botones -->
                         <div class="am-footer">
-                            <button class="btn am-confirm-btn" id="confirmBtn">Execute</button>
-                            <button class="btn am-cancel-btn"  onclick="closeModal()">Cancel</button>
+                            <button class="btn am-confirm-btn" id="confirmBtn"><?= t('Execute') ?></button>
+                            <button class="btn am-cancel-btn"  onclick="closeModal()"><?= t('Cancel') ?></button>
                         </div>
 
                     </div>
@@ -4239,8 +4302,8 @@ location /_wl/ {
                                 <i class="bi bi-server"></i>
                             </div>
                             <div>
-                                <div class="fmodal-title">Add new host</div>
-                                <div class="fmodal-sub">Register a server in WakeLab</div>
+                                <div class="fmodal-title"><?= t('Add new host') ?></div>
+                                <div class="fmodal-sub"><?= t('Register a server in WakeLab') ?></div>
                             </div>
                         </div>
 
@@ -4248,21 +4311,21 @@ location /_wl/ {
 
                             <!-- Identificación -->
                             <div class="fmodal-field">
-                                <label for="new_hn">Hostname</label>
+                                <label for="new_hn"><?= t('Hostname') ?></label>
                                 <input type="text" id="new_hn" class="form-control" required>
                             </div>
                             <div class="fmodal-field">
-                                <label for="new_addr">IP or URL</label>
+                                <label for="new_addr"><?= t('IP or URL') ?></label>
                                 <input type="text" id="new_addr" class="form-control" required placeholder="192.168.1.x or host:8006">
                             </div>
                             <div id="new-mac-row" class="fmodal-field">
-                                <label for="new_mac">MAC <span class="fmodal-label-hint">(Wake-on-LAN, optional — comma-separated for multiple)</span></label>
+                                <label for="new_mac">MAC <span class="fmodal-label-hint">(<?= t('Wake-on-LAN, optional — comma-separated for multiple') ?>)</span></label>
                                 <input type="text" id="new_mac" class="form-control font-mono" placeholder="AA:BB:CC:DD:EE:FF">
                             </div>
 
                             <!-- Tipo de sistema — visual picker -->
                             <div class="fmodal-field">
-                                <span style="display:block;font-size:11px;font-weight:500;color:var(--text-muted);margin-bottom:8px">System type</span>
+                                <span style="display:block;font-size:11px;font-weight:500;color:var(--text-muted);margin-bottom:8px"><?= t('System type') ?></span>
                                 <div class="type-picker" id="new-type-picker">
                                     <?php foreach ($HYP_LABELS as $hk => $hv): ?>
                                     <button type="button" class="type-btn" data-val="<?= $hk ?>" onclick="selectHostType('new','<?= $hk ?>')">
@@ -4276,21 +4339,21 @@ location /_wl/ {
 
                             <!-- Rol -->
                             <div class="fmodal-field">
-                                <label for="new_role" style="font-size:11px;font-weight:500;color:var(--text-muted)">Role</label>
+                                <label for="new_role" style="font-size:11px;font-weight:500;color:var(--text-muted)"><?= t('Role') ?></label>
                                 <select id="new_role" class="form-select" required>
-                                    <option value="" disabled selected>— choose —</option>
-                                    <option value="primary">Primary</option>
-                                    <option value="media">Multimedia</option>
-                                    <option value="pbs">Backup (PBS)</option>
-                                    <option value="node">Cluster node</option>
+                                    <option value="" disabled selected>— <?= t('choose') ?> —</option>
+                                    <option value="primary"><?= t('Primary') ?></option>
+                                    <option value="media"><?= t('Multimedia') ?></option>
+                                    <option value="pbs"><?= t('Backup (PBS)') ?></option>
+                                    <option value="node"><?= t('Cluster node') ?></option>
                                     <option value="nas">NAS</option>
-                                    <option value="pc">PC / Desktop</option>
+                                    <option value="pc"><?= t('PC / Desktop') ?></option>
                                 </select>
                             </div>
 
                             <!-- VM toggle -->
                             <div class="fmodal-toggle-row">
-                                <label class="fmodal-toggle-label" for="new_is_vm">Is it a VM or LXC?</label>
+                                <label class="fmodal-toggle-label" for="new_is_vm"><?= t('Is it a VM or LXC?') ?></label>
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" id="new_is_vm" role="switch" onchange="onNewIsVmChange(this.checked)">
                                 </div>
@@ -4299,12 +4362,12 @@ location /_wl/ {
                             <div id="new-vm-section" style="display:none">
                                 <div class="fmodal-section">
                                     <div class="fmodal-section-bar"></div>
-                                    <span class="fmodal-section-label"><i class="bi bi-cpu me-1"></i>VM / LXC Configuration</span>
+                                    <span class="fmodal-section-label"><i class="bi bi-cpu me-1"></i><?= t('VM / LXC Configuration') ?></span>
                                 </div>
                                 <div class="fmodal-field">
-                                    <label for="new_pve_srv">Hypervisor Proxmox</label>
+                                    <label for="new_pve_srv"><?= t('Hypervisor Proxmox') ?></label>
                                     <select id="new_pve_srv" class="form-select">
-                                        <option value="">— select —</option>
+                                        <option value="">— <?= t('select') ?> —</option>
                                         <?php foreach ($servers as $s): if ($s['hypervisor_type'] !== 'pve') continue; ?>
                                         <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['hostname'], ENT_QUOTES) ?></option>
                                         <?php endforeach; ?>
@@ -4318,7 +4381,7 @@ location /_wl/ {
 
                             <!-- API toggle -->
                             <div id="new-api-row" class="fmodal-toggle-row">
-                                <label class="fmodal-toggle-label" for="new_api">API enabled</label>
+                                <label class="fmodal-toggle-label" for="new_api"><?= t('API enabled') ?></label>
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" id="new_api" role="switch" onchange="onNewApiChange(this.checked)">
                                 </div>
@@ -4327,7 +4390,7 @@ location /_wl/ {
                             <div id="new-token-section" style="display:none">
                                 <div class="fmodal-section">
                                     <div class="fmodal-section-bar"></div>
-                                    <span class="fmodal-section-label"><i class="bi bi-key me-1"></i>API Credentials <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></span>
+                                    <span class="fmodal-section-label"><i class="bi bi-key me-1"></i><?= t('API Credentials') ?> <span style="font-weight:400;text-transform:none;letter-spacing:0">(<?= t('optional') ?>)</span></span>
                                 </div>
                                 <div id="nr-user-row" class="fmodal-field">
                                     <label class="form-label">API User</label>
@@ -4347,14 +4410,14 @@ location /_wl/ {
                             <div id="new-ssh-section" style="display:none">
                                 <div class="fmodal-section">
                                     <div class="fmodal-section-bar"></div>
-                                    <span class="fmodal-section-label"><i class="bi bi-terminal me-1"></i>SSH Credentials</span>
+                                    <span class="fmodal-section-label"><i class="bi bi-terminal me-1"></i><?= t('SSH Credentials') ?></span>
                                 </div>
                                 <div class="fmodal-field">
-                                    <label class="form-label">SSH User</label>
+                                    <label class="form-label"><?= t('SSH User') ?></label>
                                     <input type="text" id="new_ssh_user" class="form-control" placeholder="Administrator / root">
                                 </div>
                                 <div class="fmodal-field">
-                                    <label class="form-label">SSH Password <span class="fmodal-label-hint">(empty = SSH key)</span></label>
+                                    <label class="form-label">SSH Password <span class="fmodal-label-hint">(<?= t('empty = SSH key') ?>)</span></label>
                                     <input type="password" id="new_ssh_pass" class="form-control" placeholder="SSH password" autocomplete="new-password">
                                 </div>
                             </div>
@@ -4362,12 +4425,12 @@ location /_wl/ {
                             <!-- Dependencies -->
                             <div class="fmodal-section">
                                 <div class="fmodal-section-bar"></div>
-                                <span class="fmodal-section-label"><i class="bi bi-diagram-3 me-1"></i>Dependencies</span>
+                                <span class="fmodal-section-label"><i class="bi bi-diagram-3 me-1"></i><?= t('Dependencies') ?></span>
                             </div>
                             <div class="fmodal-field">
-                                <label for="new_dep">Depends on <span class="fmodal-label-hint">(boots first)</span></label>
+                                <label for="new_dep"><?= t('Depends on') ?> <span class="fmodal-label-hint">(<?= t('boots first') ?>)</span></label>
                                 <select id="new_dep" class="form-select">
-                                    <option value="">— none —</option>
+                                    <option value="">— <?= t('none') ?> —</option>
                                     <?php foreach ($servers as $s): ?>
                                     <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['hostname'], ENT_QUOTES) ?></option>
                                     <?php endforeach; ?>
@@ -4376,7 +4439,7 @@ location /_wl/ {
 
                             <!-- Idle toggle (visible según tipo de sistema) -->
                             <div id="new-idle-row" class="fmodal-toggle-row" style="display:none">
-                                <label class="fmodal-toggle-label" for="new_idle">Auto-shutdown on inactivity</label>
+                                <label class="fmodal-toggle-label" for="new_idle"><?= t('Auto-shutdown on inactivity') ?></label>
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" id="new_idle" role="switch" onchange="onNewIdleChange(this.checked)">
                                 </div>
@@ -4386,30 +4449,30 @@ location /_wl/ {
                             <div id="new-idle-ssh-section" style="display:none">
                                 <div class="fmodal-section">
                                     <div class="fmodal-section-bar"></div>
-                                    <span class="fmodal-section-label"><i class="bi bi-terminal me-1"></i>SSH Access</span>
+                                    <span class="fmodal-section-label"><i class="bi bi-terminal me-1"></i><?= t('SSH Access') ?></span>
                                 </div>
                                 <div class="mb-3 p-2 rounded" style="background:var(--bg-deep);font-size:11px;color:var(--text-muted);line-height:1.5">
                                     <i class="bi bi-info-circle me-1" style="color:var(--blue)"></i>
-                                    WakeLab will use this password <strong style="color:var(--text-dim)">one time only</strong> to authorize its SSH key on the server.
-                                    After that the idle script connects with the key alone — the password is not saved.
+                                    <?= t('WakeLab will use this password') ?> <strong style="color:var(--text-dim)"><?= t('one time only') ?></strong> <?= t('to authorize its SSH key on the server.') ?>
+                                    <?= t('After that the idle script connects with the key alone — the password is not saved.') ?>
                                 </div>
                                 <div class="fmodal-field">
-                                    <label class="form-label">SSH User</label>
+                                    <label class="form-label"><?= t('SSH User') ?></label>
                                     <input type="text" id="new_idle_user" class="form-control" placeholder="root" value="root">
                                 </div>
                                 <div class="fmodal-field">
-                                    <label class="form-label">SSH Password</label>
+                                    <label class="form-label"><?= t('SSH Password') ?></label>
                                     <input type="password" id="new_idle_pass" class="form-control" placeholder="SSH password" autocomplete="new-password">
                                 </div>
                                 <div class="fmodal-field">
-                                    <label class="form-label">SSH Port</label>
+                                    <label class="form-label"><?= t('SSH Port') ?></label>
                                     <input type="number" id="new_idle_port" class="form-control" value="22" min="1" max="65535">
                                 </div>
                             </div>
 
                             <div class="modal-actions">
-                                <button type="submit" class="btn btn-outline-success">Register</button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="closeAddModal()">Cancel</button>
+                                <button type="submit" class="btn btn-outline-success"><?= t('Register') ?></button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="closeAddModal()"><?= t('Cancel') ?></button>
                             </div>
                         </form>
 
@@ -4417,21 +4480,21 @@ location /_wl/ {
                         <div id="new-step2" style="display:none;padding-top:8px">
                             <div class="text-center py-3">
                                 <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:2.2rem"></i>
-                                <div style="font-weight:600;margin-top:8px;font-size:15px">Host registered</div>
+                                <div style="font-weight:600;margin-top:8px;font-size:15px"><?= t('Host registered') ?></div>
                             </div>
                             <div id="new-step2-idle" style="display:none">
                                 <div class="fmodal-section">
                                     <div class="fmodal-section-bar"></div>
-                                    <span class="fmodal-section-label"><i class="bi bi-upload me-1"></i>Step 2 — Deploy idle script</span>
+                                    <span class="fmodal-section-label"><i class="bi bi-upload me-1"></i><?= t('Step 2 — Deploy idle script') ?></span>
                                 </div>
-                                <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Send the auto-shutdown script to the server to enable idle.</p>
+                                <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px"><?= t('Send the auto-shutdown script to the server to enable idle.') ?></p>
                                 <button type="button" id="new-deploy-btn" class="btn btn-outline-primary w-100" onclick="deployIdleForNew()">
-                                    <i class="bi bi-upload me-1"></i>Deploy idle script
+                                    <i class="bi bi-upload me-1"></i><?= t('Deploy idle script') ?>
                                 </button>
                                 <div id="new-deploy-result" style="display:none;margin-top:8px;font-size:12px;text-align:center"></div>
                             </div>
                             <div class="modal-actions mt-3">
-                                <button type="button" class="btn btn-outline-success" onclick="location.reload()">Go to dashboard</button>
+                                <button type="button" class="btn btn-outline-success" onclick="location.reload()"><?= t('Go to dashboard') ?></button>
                             </div>
                         </div>
 
@@ -4460,6 +4523,9 @@ location /_wl/ {
             window.CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
             window.APP_CONFIG = { pollingInterval: <?= $pollingIntervalSec * 1000 ?>, upsPollSecs: <?= intval(getSettingFallback($pdo,'ups_poll_interval_sec','300')) ?> };
             window.WP_DATA = <?= json_encode(array_values($wake_proxies)) ?>;
+            window.WL_LAN_IP = <?= json_encode($wlLanIp) ?>;
+            window.WL_LANG = <?= json_encode(wlLang()) ?>;
+            window.I18N = <?= json_encode(wlDict()) ?>;
             window.WAKELAB_KEY_READY = <?= $wakeLabKeyReady ? 'true' : 'false' ?>;
 
             // Dark/light toggle
@@ -4469,6 +4535,14 @@ location /_wl/ {
             function _applyThemeColor(isLight) {
                 const color = isLight ? '#f6f8fa' : '#0d1117';
                 document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+            }
+            function toggleLang() {
+                const next = window.WL_LANG === 'es' ? 'en' : 'es';
+                fetch('php/api.php', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({action: 'set_lang', lang: next}),
+                }).then(() => location.reload());
             }
             function toggleTheme() {
                 const isLight = document.documentElement.classList.toggle('light');
@@ -4514,8 +4588,8 @@ location /_wl/ {
                 <div class="guide-header-inner">
                     <i class="bi bi-book-half guide-header-icon"></i>
                     <div>
-                        <h5 class="offcanvas-title" id="setupGuideLabel">Setup Guide</h5>
-                        <p class="guide-header-sub">Configure your server in WakeLab</p>
+                        <h5 class="offcanvas-title" id="setupGuideLabel"><?= t('Setup Guide') ?></h5>
+                        <p class="guide-header-sub"><?= t('Configure your server in WakeLab') ?></p>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
@@ -4540,18 +4614,18 @@ location /_wl/ {
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>Enable WoL on the network adapter:</p>
+                                <p><?= t('Enable WoL on the network adapter:') ?></p>
                                 <div class="guide-code">
                                     <code>sudo ethtool -s eth0 wol g</code>
                                     <button class="guide-code-copy" onclick="copyGuideCmd(this)" title="Copy"><i class="bi bi-copy"></i></button>
                                 </div>
-                                <p class="guide-note">Replace <code>eth0</code> with your interface (<code>ip link</code> to list them).</p>
+                                <p class="guide-note"><?= t('Replace') ?> <code>eth0</code> <?= t('with your interface (') ?><code>ip link</code><?= t(' to list them).') ?></p>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
-                                <p>To persist after reboots, create a systemd service:</p>
+                                <p><?= t('To persist after reboots, create a systemd service:') ?></p>
                                 <div class="guide-code">
                                     <code>sudo nano /etc/systemd/system/wol.service</code>
                                     <button class="guide-code-copy" onclick="copyGuideCmd(this)" title="Copy"><i class="bi bi-copy"></i></button>
@@ -4579,7 +4653,7 @@ WantedBy=multi-user.target</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>Authorize WakeLab's SSH key on the server:</p>
+                                <p><?= t('Authorize WakeLab\'s SSH key on the server:') ?></p>
                                 <div class="guide-code">
                                     <code>mkdir -p ~/.ssh && chmod 700 ~/.ssh
 cat /path/to/id_ed25519.pub >> ~/.ssh/authorized_keys
@@ -4591,7 +4665,7 @@ chmod 600 ~/.ssh/authorized_keys</code>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
-                                <p>Verify from the WakeLab container:</p>
+                                <p><?= t('Verify from the WakeLab container:') ?></p>
                                 <div class="guide-code">
                                     <code>docker exec webserver su -s /bin/bash www-data -c "ssh root@IP echo OK"</code>
                                     <button class="guide-code-copy" onclick="copyGuideCmd(this)" title="Copy"><i class="bi bi-copy"></i></button>
@@ -4613,14 +4687,14 @@ chmod 600 ~/.ssh/authorized_keys</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>Enable WoL in BIOS/UEFI: look for <em>Wake on LAN</em> or <em>Power On By PCI-E</em> and enable it.</p>
+                                <p><?= t('Enable WoL in BIOS/UEFI: look for') ?> <em>Wake on LAN</em> <?= t('or') ?> <em>Power On By PCI-E</em> <?= t('and enable it.') ?></p>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
                                 <p>In Windows: Device Manager → your network adapter → Properties → Power Management:</p>
-                                <div class="guide-note">Enable <strong>Allow this device to wake the computer</strong> and <strong>Only allow a magic packet to wake the computer</strong>.</div>
+                                <div class="guide-note">Enable <strong><?= t('Allow this device to wake the computer') ?></strong> and <strong><?= t('Only allow a magic packet to wake the computer') ?></strong>.</div>
                             </div>
                         </div>
                         <div class="guide-step">
@@ -4640,7 +4714,7 @@ chmod 600 ~/.ssh/authorized_keys</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>Install OpenSSH Server on Windows:</p>
+                                <p><?= t('Install OpenSSH Server on Windows:') ?></p>
                                 <div class="guide-code">
                                     <code>Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
 Start-Service sshd
@@ -4652,7 +4726,7 @@ Set-Service -Name sshd -StartupType Automatic</code>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
-                                <p>Authorize WakeLab's key. On Windows, for administrators:</p>
+                                <p><?= t('Authorize WakeLab\'s key. On Windows, for administrators:') ?></p>
                                 <div class="guide-code">
                                     <code>cat id_ed25519.pub >> C:\ProgramData\ssh\administrators_authorized_keys</code>
                                     <button class="guide-code-copy" onclick="copyGuideCmd(this)" title="Copy"><i class="bi bi-copy"></i></button>
@@ -4677,8 +4751,8 @@ Set-Service -Name sshd -StartupType Automatic</code>
                                 <p>In Proxmox VE → Datacenter → Permissions → API Tokens → Add:</p>
                                 <ul class="guide-list">
                                     <li>User: <code>root@pam</code></li>
-                                    <li>Token ID: <code>wakelab</code></li>
-                                    <li>Privilege Separation: <strong>disabled</strong></li>
+                                    <li><?= t('Token ID:') ?> <code>wakelab</code></li>
+                                    <li><?= t('Privilege Separation:') ?> <strong><?= t('disabled') ?></strong></li>
                                 </ul>
                             </div>
                         </div>
@@ -4692,13 +4766,13 @@ Set-Service -Name sshd -StartupType Automatic</code>
                         <div class="guide-step">
                             <span class="guide-step-num">3</span>
                             <div>
-                                <p>In WakeLab when adding the server:</p>
+                                <p><?= t('In WakeLab when adding the server:') ?></p>
                                 <ul class="guide-list">
-                                    <li>Type: <strong>Proxmox VE</strong></li>
-                                    <li>Auth type: <strong>API Token</strong></li>
-                                    <li>API User: <code>root@pam</code></li>
-                                    <li>Token ID: <code>wakelab</code></li>
-                                    <li>Token Secret: the copied value</li>
+                                    <li><?= t('Type:') ?> <strong>Proxmox VE</strong></li>
+                                    <li><?= t('Auth type:') ?> <strong><?= t('API Token') ?></strong></li>
+                                    <li><?= t('API User:') ?> <code>root@pam</code></li>
+                                    <li><?= t('Token ID:') ?> <code>wakelab</code></li>
+                                    <li><?= t('Token Secret: the copied value') ?></li>
                                 </ul>
                             </div>
                         </div>
@@ -4729,7 +4803,7 @@ Set-Service -Name sshd -StartupType Automatic</code>
                                 <p>In Proxmox Backup Server → Configuration → Access → API Tokens → Add:</p>
                                 <ul class="guide-list">
                                     <li>User: <code>root@pam</code></li>
-                                    <li>Token Name: <code>wakelab</code></li>
+                                    <li><?= t('Token Name:') ?> <code>wakelab</code></li>
                                 </ul>
                             </div>
                         </div>
@@ -4738,20 +4812,20 @@ Set-Service -Name sshd -StartupType Automatic</code>
                             <div>
                                 <p>In PBS → Configuration → Access → Permissions → Add:</p>
                                 <ul class="guide-list">
-                                    <li>Path: <code>/</code></li>
-                                    <li>User/Token: <code>root@pam!wakelab</code></li>
-                                    <li>Role: <strong>Admin</strong></li>
+                                    <li><?= t('Path:') ?> <code>/</code></li>
+                                    <li><?= t('User/Token:') ?> <code>root@pam!wakelab</code></li>
+                                    <li><?= t('Role:') ?> <strong>Admin</strong></li>
                                 </ul>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">3</span>
                             <div>
-                                <p>In WakeLab when adding the server:</p>
+                                <p><?= t('In WakeLab when adding the server:') ?></p>
                                 <ul class="guide-list">
-                                    <li>Type: <strong>Proxmox Backup Server</strong></li>
-                                    <li>Auth type: <strong>API Token</strong></li>
-                                    <li>Default port: <code>8007</code></li>
+                                    <li><?= t('Type:') ?> <strong>Proxmox Backup Server</strong></li>
+                                    <li><?= t('Auth type:') ?> <strong><?= t('API Token') ?></strong></li>
+                                    <li><?= t('Default port:') ?> <code>8007</code></li>
                                 </ul>
                             </div>
                         </div>
@@ -4772,19 +4846,19 @@ Set-Service -Name sshd -StartupType Automatic</code>
                             <div>
                                 <p>In TrueNAS SCALE → Top-right menu → API Keys → Add:</p>
                                 <ul class="guide-list">
-                                    <li>Name: <code>wakelab</code></li>
-                                    <li>Copy the generated key</li>
+                                    <li><?= t('Name:') ?> <code>wakelab</code></li>
+                                    <li><?= t('Copy the generated key') ?></li>
                                 </ul>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
-                                <p>In WakeLab when adding the server:</p>
+                                <p><?= t('In WakeLab when adding the server:') ?></p>
                                 <ul class="guide-list">
-                                    <li>Type: <strong>TrueNAS SCALE</strong></li>
-                                    <li>Auth type: <strong>API Key</strong></li>
-                                    <li>Port: <code>443</code> (HTTPS) or <code>80</code> (HTTP)</li>
+                                    <li><?= t('Type:') ?> <strong>TrueNAS SCALE</strong></li>
+                                    <li><?= t('Auth type:') ?> <strong><?= t('API Key') ?></strong></li>
+                                    <li><?= t('Port:') ?> <code>443</code> (HTTPS) or <code>80</code> (HTTP)</li>
                                 </ul>
                                 <div class="guide-warn mt-1"><i class="bi bi-exclamation-triangle-fill"></i> TrueNAS uses WebSocket. If the connection fails, use "Debug WS" in the server panel.</div>
                             </div>
@@ -4796,14 +4870,14 @@ Set-Service -Name sshd -StartupType Automatic</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>Make sure you have the <strong>API Key configured</strong> and the <strong>SSH service enabled</strong> in TrueNAS (System → Services → SSH).</p>
+                                <p>Make sure you have the <strong>API Key configured</strong> and the <strong><?= t('SSH service enabled') ?></strong> in TrueNAS (System → Services → SSH).</p>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
                                 <p>In WakeLab → server config → click <strong>"authorize SSH key"</strong>. WakeLab installs the key automatically via API — no password needed.</p>
-                                <div class="guide-note">Once authorized, the SSH section disappears and WakeLab can shut down/restart the server.</div>
+                                <div class="guide-note"><?= t('Once authorized, the SSH section disappears and WakeLab can shut down/restart the server.') ?></div>
                             </div>
                         </div>
                     </div>
@@ -4813,12 +4887,12 @@ Set-Service -Name sshd -StartupType Automatic</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>TrueNAS has no native WoL command in the UI. Enable it in BIOS and on the adapter from the shell:</p>
+                                <p><?= t('TrueNAS has no native WoL command in the UI. Enable it in BIOS and on the adapter from the shell:') ?></p>
                                 <div class="guide-code">
                                     <code>ethtool -s igb0 wol g</code>
                                     <button class="guide-code-copy" onclick="copyGuideCmd(this)" title="Copy"><i class="bi bi-copy"></i></button>
                                 </div>
-                                <p class="guide-note">In TrueNAS, adapters are typically named <code>igb0</code>, <code>em0</code>, etc.</p>
+                                <p class="guide-note"><?= t('In TrueNAS, adapters are typically named') ?> <code>igb0</code>, <code>em0</code>, etc.</p>
                             </div>
                         </div>
                     </div>
@@ -4831,20 +4905,20 @@ Set-Service -Name sshd -StartupType Automatic</code>
                         <div class="guide-step">
                             <span class="guide-step-num">1</span>
                             <div>
-                                <p>The Generic type uses only TCP ping to detect whether the server is online. No API.</p>
+                                <p><?= t('The Generic type uses only TCP ping to detect whether the server is online. No API.') ?></p>
                                 <div class="guide-note">Monitoring port is configurable — use the port of any active service (e.g. <code>22</code> for SSH, <code>80</code> for HTTP).</div>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">2</span>
                             <div>
-                                <p>For Wake-on-LAN: enter the server's MAC address. The magic packet is sent via UDP broadcast to port 9.</p>
+                                <p><?= t('For Wake-on-LAN: enter the server\'s MAC address. The magic packet is sent via UDP broadcast to port 9.') ?></p>
                             </div>
                         </div>
                         <div class="guide-step">
                             <span class="guide-step-num">3</span>
                             <div>
-                                <p>For SSH shutdown: configure SSH keys as in the Linux guide.</p>
+                                <p><?= t('For SSH shutdown: configure SSH keys as in the Linux guide.') ?></p>
                             </div>
                         </div>
                     </div>

@@ -1,5 +1,15 @@
 function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
+// ── Idioma ───────────────────────────────────────────────────────
+// El código fuente está en inglés — t('texto en inglés') devuelve la
+// traducción si window.WL_LANG === 'es' (buscándola en window.I18N, el mismo
+// diccionario que usa t() del lado de PHP), o el inglés tal cual si no hay
+// traducción cargada o el idioma activo es inglés. Nunca rompe nada.
+function t(s) {
+    if (window.WL_LANG !== 'es' || !window.I18N) return s;
+    return window.I18N[s] || s;
+}
+
 // ── CSRF ─────────────────────────────────────────────────────────
 // Every mutating call goes through window.fetch, so wrap it once here
 // (before any other script runs) instead of touching every individual
@@ -195,13 +205,11 @@ function saveSchedule(id){
     const active=document.getElementById('sch-toggle-'+id)?.checked?1:0;
     const shutActive=document.getElementById('shut-toggle-'+id)?.checked?1:0;
     const days=[...document.querySelectorAll(`#days-${id} .day-btn.on`)].map(b=>b.dataset.day);
-    const displayTz=(loadUiPrefs?loadUiPrefs():JSON.parse(localStorage.getItem('wakelab_ui')||'{}')).timezone||'';
     fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         action:'update_schedule',server_id:id,active,shutdown_active:shutActive,days,
         boot_time:  document.getElementById('boot_'+id+'_h').value+':'+document.getElementById('boot_'+id+'_m').value+':00',
         shutdown_time: document.getElementById('shut_'+id+'_h').value+':'+document.getElementById('shut_'+id+'_m').value+':00',
         method:     document.getElementById('meth_'+id).value,
-        display_tz: displayTz,
     })}).then(r=>r.json()).then(()=>{
         showToast('Schedule saved','ok');
         syncQuickCfg(id, active, shutActive);
@@ -606,7 +614,6 @@ function saveVmSchedule() {
     const shutActive = document.getElementById('vd-shut-toggle').checked;
     const bootTime  = document.getElementById('vd-boot-time_h').value+':'+document.getElementById('vd-boot-time_m').value;
     const shutTime  = document.getElementById('vd-shutdown-time_h').value+':'+document.getElementById('vd-shutdown-time_m').value;
-    const displayTz = (loadUiPrefs ? loadUiPrefs() : JSON.parse(localStorage.getItem('wakelab_ui')||'{}')).timezone || '';
     fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
         action:           'update_guest_schedule',
         server_id:        currentVm.srvId,
@@ -616,7 +623,6 @@ function saveVmSchedule() {
         shutdown_time:    shutTime + ':00',
         active:           active ? 1 : 0,
         shutdown_active:  shutActive ? 1 : 0,
-        display_tz:       displayTz,
     })})
     .then(r=>r.json())
     .then(d => showToast(d.status==='success' ? 'Schedule saved' : (d.message||'Error'), d.status==='success'?'ok':'err'))
@@ -692,6 +698,7 @@ function smbAdd(data)    { return apiWakeProxy({action:'add_smb_share',    ...da
 function smbUpdate(data) { return apiWakeProxy({action:'update_smb_share', ...data}); }
 function smbDelete(id)   { return apiWakeProxy({action:'delete_smb_share', id}); }
 function smbList()       { return fetch('php/api.php?action=get_smb_shares').then(r=>r.json()); }
+function smbCredentials(){ return fetch('php/api.php?action=get_smb_credentials').then(r=>r.json()); }
 
 function wpGetGuests(serverId) {
     return fetch(`php/api.php?action=get_pve_guests&server_id=${serverId}`).then(r => r.json());

@@ -223,6 +223,7 @@ CREATE TABLE IF NOT EXISTS smb_shares (
     os_mac            INTEGER NOT NULL DEFAULT 0,
     os_linux          INTEGER NOT NULL DEFAULT 0,
     boot_timeout_sec  INTEGER NOT NULL DEFAULT 1200,
+    drive_letter      TEXT    DEFAULT NULL,
     disk_total_bytes  INTEGER DEFAULT NULL,
     disk_used_bytes   INTEGER DEFAULT NULL,
     disk_updated_at   TEXT    DEFAULT NULL,

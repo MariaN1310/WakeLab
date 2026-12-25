@@ -5,6 +5,7 @@ require 'php/auth.php';
 if (tryRestoreSession()) { header('Location: index.php'); exit; }
 
 $pdo     = getAuthDB();
+require 'php/i18n.php';
 $token   = trim($_GET['token'] ?? '');
 $message = '';
 $isError = false;
@@ -22,7 +23,7 @@ if ($token && strlen($token) === 64) {
 }
 
 if (!$user) {
-    $message = 'This link is invalid or has expired. Please request a new one.';
+    $message = t('This link is invalid or has expired. Please request a new one.');
     $isError = true;
 }
 
@@ -32,10 +33,10 @@ if ($user && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $pass2 = $_POST['contrasenaConfirmar'] ?? '';
 
     if (strlen($pass1) < 8) {
-        $message = 'Password must be at least 8 characters.';
+        $message = t('Password must be at least 8 characters.');
         $isError = true;
     } elseif ($pass1 !== $pass2) {
-        $message = 'Passwords do not match.';
+        $message = t('Passwords do not match.');
         $isError = true;
     } else {
         $hash = password_hash($pass1, PASSWORD_BCRYPT, ['cost' => 12]);
@@ -44,7 +45,7 @@ if ($user && $_SERVER['REQUEST_METHOD'] === 'POST') {
         )->execute([$hash, $user['id']]);
 
         $done    = true;
-        $message = 'Password updated. You can now sign in.';
+        $message = t('Password updated. You can now sign in.');
     }
 }
 
@@ -55,7 +56,7 @@ $csrf = csrfToken();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WakeLab — Set New Password</title>
+    <title>WakeLab — <?= t('Set New Password') ?></title>
     <script>if(localStorage.getItem('theme')==='light')document.documentElement.classList.add('light');</script>
     <link rel="icon" type="image/png" href="favicon.ico">
     <link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css">
@@ -71,7 +72,7 @@ $csrf = csrfToken();
             <img src="assets/icons/web-app-manifest-192x192.png" alt="WakeLab">
             <div class="brand">Wake<span>Lab</span></div>
         </div>
-        <h1 class="auth-title">Set New Password</h1>
+        <h1 class="auth-title"><?= t('Set New Password') ?></h1>
 
         <?php if ($message): ?>
         <div class="<?= $isError ? 'auth-error' : 'auth-success' ?>"><?= htmlspecialchars($message) ?></div>
@@ -81,17 +82,17 @@ $csrf = csrfToken();
         <form method="post" novalidate>
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
             <div class="mb-3">
-                <label class="form-label" for="rp_pass">New password</label>
+                <label class="form-label" for="rp_pass"><?= t('New password') ?></label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-lock"></i></span>
                     <input type="password" class="form-control" id="rp_pass" name="contrasena"
                            placeholder="••••••••" required minlength="8" autofocus autocomplete="new-password">
                     <button type="button" class="input-group-text" onclick="togglePass('rp_pass',this)" tabindex="-1"><i class="bi bi-eye"></i></button>
                 </div>
-                <div class="form-hint">Minimum 8 characters</div>
+                <div class="form-hint"><?= t('Minimum 8 characters') ?></div>
             </div>
             <div class="mb-4">
-                <label class="form-label" for="rp_pass2">Confirm password</label>
+                <label class="form-label" for="rp_pass2"><?= t('Confirm password') ?></label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
                     <input type="password" class="form-control" id="rp_pass2" name="contrasenaConfirmar"
@@ -99,15 +100,15 @@ $csrf = csrfToken();
                     <button type="button" class="input-group-text" onclick="togglePass('rp_pass2',this)" tabindex="-1"><i class="bi bi-eye"></i></button>
                 </div>
             </div>
-            <button type="submit" class="btn btn-primary w-100">Save password</button>
+            <button type="submit" class="btn btn-primary w-100"><?= t('Save password') ?></button>
         </form>
         <?php endif; ?>
 
         <div class="auth-footer">
             <?php if ($done): ?>
-            <a href="login.php">Go to sign in →</a>
+            <a href="login.php"><?= t('Go to sign in') ?> →</a>
             <?php else: ?>
-            <a href="forgot_password.php">Request a new link</a>
+            <a href="forgot_password.php"><?= t('Request a new link') ?></a>
             <?php endif; ?>
         </div>
     </div>

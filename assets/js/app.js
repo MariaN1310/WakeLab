@@ -13,7 +13,7 @@ function registerShutdownCheck(id, hostname, delaySec = 90) {
     const timer = setTimeout(() => {
         pendingShutdownCheck.delete(id);
         if (prevHostStatus.get(id) === 'online') {
-            showToast(`${hostname} — did not respond to shutdown`, 'warn', 'Check the host manually');
+            showToast(`${hostname} — ${t('did not respond to shutdown')}`, 'warn', t('Check the host manually'));
             fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
                 body: JSON.stringify({action:'log_event', server_id:id, level:'warn',
                     message:`Shutdown failed: ${hostname} still online after ${delaySec}s`})});
@@ -132,21 +132,21 @@ async function refreshStatus() {
                 const _hn = escHtml(hostname);
                 const isOnline = status === 'online';
                 const normalBtns = isOnline
-                    ? `<button class="btn btn-outline-primary rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="reboot"  onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">reboot</button>
-                       <button class="btn btn-outline-danger  rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="shutdown" onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">shutdown</button>`
-                    : `<button class="btn btn-outline-success rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="wol"     onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">wake up</button>`;
+                    ? `<button class="btn btn-outline-primary rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="reboot"  onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">${t('reboot')}</button>
+                       <button class="btn btn-outline-danger  rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="shutdown" onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">${t('shutdown')}</button>`
+                    : `<button class="btn btn-outline-success rack-hidden" data-sid="${id}" data-hn="${_hn}" data-act="wol"     onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)">${t('wake up')}</button>`;
                 const rackBtns = `
                     <button class="rack-btn rack-btn-wake rack-only${isOnline ? ' rack-btn-disabled' : ''}"
                         ${isOnline ? 'disabled' : `data-sid="${id}" data-hn="${_hn}" data-act="wol" onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)"`}>
-                        <i class="bi bi-lightning-charge-fill"></i><span>Wake</span>
+                        <i class="bi bi-lightning-charge-fill"></i><span>${t('Wake')}</span>
                     </button>
                     <button class="rack-btn rack-btn-reboot rack-only${!isOnline ? ' rack-btn-disabled' : ''}"
                         ${!isOnline ? 'disabled' : `data-sid="${id}" data-hn="${_hn}" data-act="reboot" onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)"`}>
-                        <i class="bi bi-arrow-clockwise"></i><span>Reboot</span>
+                        <i class="bi bi-arrow-clockwise"></i><span>${t('Reboot')}</span>
                     </button>
                     <button class="rack-btn rack-btn-shut rack-only${!isOnline ? ' rack-btn-disabled' : ''}"
                         ${!isOnline ? 'disabled' : `data-sid="${id}" data-hn="${_hn}" data-act="shutdown" onclick="event.stopPropagation();confirmAction(+this.dataset.sid,this.dataset.hn,this.dataset.act)"`}>
-                        <i class="bi bi-power"></i><span>Shutdown</span>
+                        <i class="bi bi-power"></i><span>${t('Shutdown')}</span>
                     </button>`;
                 document.getElementById('card-btns-' + id).innerHTML = normalBtns + rackBtns;
             }
@@ -370,7 +370,7 @@ document.getElementById('hiddenTabs').addEventListener('shown.bs.tab', e => {
     else                              stopLogAutoRefresh();
     if (target === '#tab-hosts-db')   initHdbDT();
     if (target === '#tab-wake-proxy') initWpDT();
-    if (target === '#tab-smb')        initSmbDT();
+    if (target === '#tab-smb')        { initSmbDT(); applySmbIpDisplay(); loadSmbCredentials(); renderSmbAutofixRows(); }
 });
 
 const POLLING_INTERVAL_MS = window.APP_CONFIG?.pollingInterval || 30000;
@@ -422,15 +422,15 @@ async function togglePushSubscription() {
             body: JSON.stringify({ action:'push_unsubscribe', endpoint: _pushSub.endpoint }) });
         _pushSub = null;
         _setPushUI('unsubscribed');
-        showToast('Push disabled', 'info');
+        showToast(t('Push disabled'), 'info');
         return;
     }
 
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { _setPushUI('denied'); showToast('Permission denied', 'err'); return; }
+    if (perm !== 'granted') { _setPushUI('denied'); showToast(t('Permission denied'), 'err'); return; }
 
     const vr = await fetch('php/api.php?action=get_vapid_public').then(r => r.json());
-    if (!vr.data?.public_key) { showToast('VAPID not configured', 'err'); return; }
+    if (!vr.data?.public_key) { showToast(t('VAPID not configured'), 'err'); return; }
 
     try {
         _pushSub = await reg.pushManager.subscribe({
@@ -442,8 +442,8 @@ async function togglePushSubscription() {
             body: JSON.stringify({ action:'push_subscribe',
                 endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) });
         _setPushUI('subscribed');
-        showToast('Push enabled ✓', 'ok');
-    } catch (e) { showToast('Error subscribing: ' + e.message, 'err'); }
+        showToast(t('Push enabled ✓'), 'ok');
+    } catch (e) { showToast(t('Error subscribing:') + ' ' + e.message, 'err'); }
 }
 
 function _setPushUI(state) {
@@ -451,11 +451,11 @@ function _setPushUI(state) {
     const txt = document.getElementById('push-status-text');
     if (!btn || !txt) return;
     const map = {
-        subscribed:   ['Disable',        'btn-outline-danger',    '<i class="bi bi-circle-fill me-1" style="color:#3fb950;font-size:9px;vertical-align:middle"></i>Active on this device',  false, 'var(--text)'],
-        unsubscribed: ['Enable',         'btn-outline-primary',   '<i class="bi bi-circle me-1" style="font-size:9px;vertical-align:middle"></i>Not active on this device',                 false, 'var(--text-muted)'],
-        unsupported:  ['Not supported',  'btn-outline-secondary', '<i class="bi bi-x-circle me-1"></i>Browser not compatible',                                                               true,  '#f85149'],
-        denied:       ['Blocked',        'btn-outline-warning',   '<i class="bi bi-slash-circle me-1"></i>Permission denied — enable it in browser settings',                                true,  '#d29922'],
-        error:        ['SW Error',       'btn-outline-danger',    '<i class="bi bi-exclamation-triangle me-1"></i>Error registering Service Worker',                                         false, '#f85149'],
+        subscribed:   [t('Disable'),        'btn-outline-danger',    '<i class="bi bi-circle-fill me-1" style="color:#3fb950;font-size:9px;vertical-align:middle"></i>' + t('Active on this device'),  false, 'var(--text)'],
+        unsubscribed: [t('Enable'),         'btn-outline-primary',   '<i class="bi bi-circle me-1" style="font-size:9px;vertical-align:middle"></i>' + t('Not active on this device'),                 false, 'var(--text-muted)'],
+        unsupported:  [t('Not supported'),  'btn-outline-secondary', '<i class="bi bi-x-circle me-1"></i>' + t('Browser not compatible'),                                                               true,  '#f85149'],
+        denied:       [t('Blocked'),        'btn-outline-warning',   '<i class="bi bi-slash-circle me-1"></i>' + t('Permission denied — enable it in browser settings'),                                true,  '#d29922'],
+        error:        [t('SW Error'),       'btn-outline-danger',    '<i class="bi bi-exclamation-triangle me-1"></i>' + t('Error registering Service Worker'),                                         false, '#f85149'],
     };
     const [label, cls, status, disabled, color] = map[state] || map.unsubscribed;
     btn.className = 'btn btn-sm ' + cls;
@@ -484,9 +484,9 @@ async function loadPushSettings() {
 async function sendTestPush() {
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'send_push_event', event:'test',
-            title:'🔔 WakeLab Test', body:'Notifications are working correctly', tag:'wakelab-test' })
+            title:'🔔 WakeLab Test', body:t('Notifications are working correctly'), tag:'wakelab-test' })
     }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Push sent ✓' : 'Error: ' + r.message, r.status === 'success' ? 'ok' : 'err');
+    showToast(r.status === 'success' ? t('Push sent ✓') : t('Error:') + ' ' + r.message, r.status === 'success' ? 'ok' : 'err');
 }
 
 // ── Batch notifications (#25) ─────────────────────────────────────────────
@@ -677,7 +677,7 @@ function _notifyStateChange(id, hostname, status, pending, notifyEvts = {}) {
             showToast(`${hostname} encendido`, 'ok', 'por schedule');
             // schedule-runner.php ya mandó la notificación — no duplicar
         } else if (pa === 'wake') {
-            showToast(`${hostname} encendido`, 'ok', 'UPS restaurado');
+            showToast(`${hostname} ` + t('woke up'), 'ok', t('UPS restored'));
             // webhook.php ya mandó la notificación UPS online — no duplicar
         } else {
             // Sin PA: verificar si el padre acaba de encenderse (VM arrancando con su host)
@@ -764,15 +764,15 @@ async function nutDetect() {
     const pveId    = document.getElementById('nut-pve-id').value;
     const vmid     = document.getElementById('nut-vmid').value;
     const statusEl = document.getElementById('nut-detect-status');
-    if (!pveId) { showToast('Select a PVE server', 'warn'); return; }
-    if (!vmid)  { showToast('Enter the LXC VMID', 'warn'); return; }
+    if (!pveId) { showToast(t('Select a PVE server'), 'warn'); return; }
+    if (!vmid)  { showToast(t('Enter the LXC VMID'), 'warn'); return; }
     const btn = document.getElementById('nut-detect-btn');
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Detecting...';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + t('Detecting...');
     statusEl.style.display = '';
     statusEl.style.background = 'var(--bg-deep)';
     statusEl.style.color = 'var(--text-muted)';
-    statusEl.textContent = 'Connecting via SSH…';
+    statusEl.textContent = t('Connecting via SSH…');
     try {
         const r    = await fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({action:'nut_detect', pve_server_id: pveId, vmid: vmid})});
@@ -781,13 +781,13 @@ async function nutDetect() {
         try { resp = JSON.parse(text); } catch(e) {
             statusEl.style.background = 'rgba(220,53,69,.1)';
             statusEl.style.color = 'var(--red)';
-            statusEl.textContent = 'PHP error: ' + text.slice(0, 300);
+            statusEl.textContent = t('PHP error:') + ' ' + text.slice(0, 300);
             return;
         }
         if (resp.status !== 'success') {
             statusEl.style.background = 'rgba(220,53,69,.1)';
             statusEl.style.color = 'var(--red)';
-            statusEl.textContent = resp.message || 'Detection failed';
+            statusEl.textContent = resp.message || t('Detection failed');
             return;
         }
         const list = resp.data?.ups_list || [];
@@ -797,7 +797,7 @@ async function nutDetect() {
         show('nut-ups-row'); show('nut-configure-btn'); show('nut-test-btn'); show('nut-test-online-btn');
         statusEl.style.background = 'rgba(40,167,69,.1)';
         statusEl.style.color = 'var(--green)';
-        statusEl.textContent = `Found ${list.length} UPS: ${list.join(', ')}`;
+        statusEl.textContent = `${t('Found')} ${list.length} UPS: ${list.join(', ')}`;
         // Persist PVE + VMID selection
         await Promise.all([
             fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -808,10 +808,10 @@ async function nutDetect() {
     } catch(e) {
         statusEl.style.background = 'rgba(220,53,69,.1)';
         statusEl.style.color = 'var(--red)';
-        statusEl.textContent = 'Network error: ' + e.message;
+        statusEl.textContent = t('Network error:') + ' ' + e.message;
     } finally {
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-search me-1"></i>Detect UPS';
+        btn.innerHTML = '<i class="bi bi-search me-1"></i>' + t('Detect UPS');
     }
 }
 
@@ -822,15 +822,15 @@ async function nutConfigure() {
     const btn     = document.getElementById('nut-configure-btn');
     const stepsEl = document.getElementById('nut-steps');
     btn.disabled  = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Configuring...';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + t('Configuring...');
     stepsEl.style.display = 'flex';
-    stepsEl.innerHTML = '<div style="color:var(--text-dim);padding:8px 0">Running steps…</div>';
+    stepsEl.innerHTML = '<div style="color:var(--text-dim);padding:8px 0">' + t('Running steps…') + '</div>';
     try {
         const resp  = await fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({action:'nut_configure', pve_server_id: pveId, vmid: vmid, ups_name: upsName})}).then(r=>r.json());
         const steps = resp.data?.steps || [];
         if (resp.status !== 'success' && steps.length === 0) {
-            stepsEl.innerHTML = `<div style="color:var(--red);padding:8px 0">${resp.message || 'Unknown error'}</div>`;
+            stepsEl.innerHTML = `<div style="color:var(--red);padding:8px 0">${resp.message || t('Unknown error')}</div>`;
             return;
         }
         stepsEl.innerHTML = steps.map((s, i) =>
@@ -852,10 +852,10 @@ async function nutConfigure() {
                 {key:'nut_last_ups_name',value: upsName},
             ].map(s => fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
                 body: JSON.stringify({action:'update_setting', key: s.key, value: s.value})})));
-            showToast('NUT configured — reloading…', 'ok');
+            showToast(t('NUT configured — reloading…'), 'ok');
             setTimeout(() => window.location.reload(), 1200);
         } else {
-            showToast('Some steps failed — check details', 'warn');
+            showToast(t('Some steps failed — check details'), 'warn');
         }
     } catch(e) { stepsEl.innerHTML = '<div style="color:var(--red);padding:8px 0">Request failed</div>'; }
     finally {
@@ -885,11 +885,11 @@ async function nutTestConnection() {
     const token     = tokenEl ? tokenEl.value : '';
     const webhookUrl = window.location.origin + window.location.pathname.replace(/\/[^/]*$/, '/') + 'webhook.php';
     btn.disabled    = true;
-    btn.innerHTML   = '<span class="spinner-border spinner-border-sm me-1"></span>Testing…';
+    btn.innerHTML   = '<span class="spinner-border spinner-border-sm me-1"></span>' + t('Testing…');
     resultEl.style.display = '';
     resultEl.style.background = 'var(--bg-deep)';
     resultEl.style.color = 'var(--text-muted)';
-    resultEl.textContent = 'Sending test request to webhook…';
+    resultEl.textContent = t('Sending test request to webhook…');
     try {
         const resp = await fetch(webhookUrl, {
             method: 'POST',
@@ -903,15 +903,15 @@ async function nutTestConnection() {
         } else {
             resultEl.style.background = 'rgba(220,53,69,.1)';
             resultEl.style.color = 'var(--red)';
-            resultEl.textContent = 'Unexpected response: ' + JSON.stringify(resp).slice(0, 200);
+            resultEl.textContent = t('Unexpected response:') + ' ' + JSON.stringify(resp).slice(0, 200);
         }
     } catch(e) {
         resultEl.style.background = 'rgba(220,53,69,.1)';
         resultEl.style.color = 'var(--red)';
-        resultEl.textContent = 'Failed: ' + e.message;
+        resultEl.textContent = t('Failed:') + ' ' + e.message;
     } finally {
         btn.disabled  = false;
-        btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Test connection';
+        btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>' + t('Test connection');
     }
 }
 
@@ -946,7 +946,7 @@ async function _checkUpsState() {
             const updatedEl = document.getElementById('ups-bat-updated');
             _upsBatOnBattery = status.includes('OB');
             if (widget) _renderBatteryWidget(widget, d);
-            if (updatedEl) updatedEl.textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            if (updatedEl) updatedEl.textContent = t('Updated') + ' ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
             // Adjust full-data poll speed
             if (_upsBatOnBattery) {
                 clearInterval(_upsBatInterval);
@@ -966,7 +966,7 @@ async function fetchUpsBatteryStatus() {
         const resp = await fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({action:'ups_battery_status'})}).then(r => r.json());
         if (resp.status !== 'success') {
-            if (widget) widget.innerHTML = `<span style="color:var(--text-dim);font-size:12px">${resp.message || 'No data'}</span>`;
+            if (widget) widget.innerHTML = `<span style="color:var(--text-dim);font-size:12px">${resp.message || t('No data')}</span>`;
             return;
         }
         const d = resp.data;
@@ -974,9 +974,9 @@ async function fetchUpsBatteryStatus() {
         _upsBatOnBattery  = _upsBatLastStatus.includes('OB');
         if (widget) _renderBatteryWidget(widget, d);
         _updateBatTopbar(d);
-        if (updatedEl) updatedEl.textContent = 'Updated ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        if (updatedEl) updatedEl.textContent = t('Updated') + ' ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     } catch(e) {
-        if (widget) widget.innerHTML = '<span style="color:var(--text-dim);font-size:12px">Unable to reach NUT</span>';
+        if (widget) widget.innerHTML = '<span style="color:var(--text-dim);font-size:12px">' + t('Unable to reach NUT') + '</span>';
     }
 }
 
@@ -990,7 +990,7 @@ function _renderBatteryWidget(el, d) {
     const color   = isLB ? 'var(--red)' : isOB ? 'var(--amber)' : 'var(--green)';
     const pct     = charge ?? 0;
     const batIcon = isLB ? 'bi-battery' : isOB ? 'bi-battery-half' : isCHRG ? 'bi-battery-charging' : 'bi-battery-full';
-    const statusMap = {'OL':'Online','OB':'On Battery','LB':'Low Battery','CHRG':'Charging','DISCHRG':'Discharging','OL CHRG':'Charging'};
+    const statusMap = {'OL':t('Online'),'OB':t('On Battery'),'LB':t('Low Battery'),'CHRG':t('Charging'),'DISCHRG':t('Discharging'),'OL CHRG':t('Charging')};
     const statusLabel = statusMap[status] || status || '—';
     el.innerHTML = `
         <div style="display:flex;align-items:center;gap:20px;margin-bottom:12px">
@@ -1257,7 +1257,7 @@ function clearGuardRetry(srvId) {
     .then(() => {
         const pendingDiv = document.getElementById(`guard-pending-${srvId}`);
         if (pendingDiv) pendingDiv.style.display = 'none';
-        showToast('Guard retry cleared', 'ok');
+        showToast(t('Guard retry cleared'), 'ok');
     })
     .catch(() => {});
 }
@@ -1274,7 +1274,7 @@ function saveShutdownTimeout(srvId) {
 function saveServerTz(val) {
     fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({action:'update_setting', key:'timezone', value: val || ''})})
-    .then(() => showToast('Server TZ saved — reloading…', 'ok'))
+    .then(() => showToast(t('Server TZ saved — reloading…'), 'ok'))
     .then(() => setTimeout(() => location.reload(), 600));
 }
 
@@ -1383,9 +1383,9 @@ async function regenWakeProxyToken(btn) {
     if (r.status === 'success') {
         const el = document.getElementById('wp-token-val');
         if (el) el.textContent = r.data.secret;
-        showToast('Token regenerated — update the header in NPM', 'warn');
+        showToast(t('Token regenerated — update the header in NPM'), 'warn');
     } else {
-        showToast('Error: ' + r.message, 'err');
+        showToast(t('Error:') + ' ' + r.message, 'err');
     }
 }
 
@@ -1457,13 +1457,13 @@ async function saveTiempos() {
                 body: JSON.stringify({ action:'update_setting', key, value: String(val) }) });
         }
     } finally { _saveDone(); }
-    showToast('Timings saved', 'ok');
+    showToast(t('Timings saved'), 'ok');
 }
 
 async function saveWakelabUrl() {
     const val = (document.getElementById('cfg-wakelab-url')?.value ?? '').trim();
     const r = await _postSetting('wakelab_base_url', val);
-    showToast(r.status === 'success' ? 'URL saved' : 'Error: ' + r.message, r.status === 'success' ? 'ok' : 'err');
+    showToast(r.status === 'success' ? t('URL saved') : t('Error:') + ' ' + r.message, r.status === 'success' ? 'ok' : 'err');
 }
 
 async function saveGlobalSSH() {
@@ -1475,7 +1475,7 @@ async function saveGlobalSSH() {
             body: JSON.stringify({action:'update_setting', key, value: String(value)})}).then(r => r.json());
         const [r1, r2] = await Promise.all([post('ssh_default_user', user), post('ssh_default_port', port)]);
         const ok = r1.status === 'success' && r2.status === 'success';
-        showToast(ok ? 'Global SSH saved' : 'Error saving', ok ? 'ok' : 'err',
+        showToast(ok ? t('Global SSH saved') : t('Error saving'), ok ? 'ok' : 'err',
                   ok ? `User: ${user} · Port: ${port}` : '');
     } finally { _saveDone(); }
 }
@@ -1483,14 +1483,14 @@ async function saveGlobalSSH() {
 async function saveLogSettings() {
     const val = document.getElementById('cfg-log-retention')?.value ?? '1000';
     const r = await _postSetting('event_retention', val);
-    showToast(r.status === 'success' ? 'Retention saved' : 'Error: ' + r.message, r.status === 'success' ? 'ok' : 'err');
+    showToast(r.status === 'success' ? t('Retention saved') : t('Error:') + ' ' + r.message, r.status === 'success' ? 'ok' : 'err');
 }
 
 async function clearEvents(btn) {
-    if (!confirm('Clear the entire event log? This action cannot be undone.')) return;
+    if (!confirm(t('Clear the entire event log? This action cannot be undone.'))) return;
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'clear_events' }) }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Log cleared' : 'Error: ' + r.message, r.status === 'success' ? 'ok' : 'err');
+    showToast(r.status === 'success' ? t('Log cleared') : t('Error:') + ' ' + r.message, r.status === 'success' ? 'ok' : 'err');
     if (r.status === 'success') loadLogs();
 }
 
@@ -1498,10 +1498,10 @@ async function clearEvents(btn) {
 
 async function cfgExport() {
     const password = document.getElementById('cfg-export-pass')?.value ?? '';
-    if (!password && !confirm('No password set — the backup file will contain all SSH passwords and API tokens in PLAIN TEXT. Continue without a password?')) return;
+    if (!password && !confirm(t('No password set — the backup file will contain all SSH passwords and API tokens in PLAIN TEXT. Continue without a password?'))) return;
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'export_config', password }) }).then(r => r.json());
-    if (r.status !== 'success') { showToast('Export failed: ' + r.message, 'err'); return; }
+    if (r.status !== 'success') { showToast(t('Export failed:') + ' ' + r.message, 'err'); return; }
     const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
@@ -1510,29 +1510,29 @@ async function cfgExport() {
     a.download = `wakelab-backup-${date}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Backup downloaded', 'ok');
+    showToast(t('Backup downloaded'), 'ok');
 }
 
 async function cfgImport() {
     const fileEl = document.getElementById('cfg-import-file');
     const pass   = document.getElementById('cfg-import-pass')?.value ?? '';
     const status = document.getElementById('cfg-import-status');
-    if (!fileEl?.files?.length) { showToast('Select a backup file first', 'warn'); return; }
-    if (!confirm('This will REPLACE all current servers, schedules and settings with the backup. Continue?')) return;
-    status.textContent = 'Reading file…';
+    if (!fileEl?.files?.length) { showToast(t('Select a backup file first'), 'warn'); return; }
+    if (!confirm(t('This will REPLACE all current servers, schedules and settings with the backup. Continue?'))) return;
+    status.textContent = t('Reading file…');
     const text = await fileEl.files[0].text();
     let payload;
-    try { payload = JSON.parse(text); } catch { showToast('Invalid JSON file', 'err'); status.textContent = ''; return; }
-    status.textContent = 'Importing…';
+    try { payload = JSON.parse(text); } catch { showToast(t('Invalid JSON file'), 'err'); status.textContent = ''; return; }
+    status.textContent = t('Importing…');
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'import_config', payload, password: pass }) }).then(r => r.json());
     if (r.status === 'success') {
-        showToast('Config imported — reloading…', 'ok');
+        showToast(t('Config imported — reloading…'), 'ok');
         status.textContent = '';
         setTimeout(() => location.reload(), 1500);
     } else {
-        showToast('Import failed: ' + r.message, 'err');
-        status.textContent = 'Error: ' + r.message;
+        showToast(t('Import failed:') + ' ' + r.message, 'err');
+        status.textContent = t('Error:') + ' ' + r.message;
     }
 }
 
@@ -1625,7 +1625,7 @@ async function saveNotifyEvents() {
     keys.forEach(k => { const el = document.getElementById('nevt-' + k); events[k] = el?.checked ?? true; });
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'save_notify_events', events }) }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Events saved' : 'Error: ' + r.message,
+    showToast(r.status === 'success' ? t('Events saved') : t('Error:') + ' ' + r.message,
               r.status === 'success' ? 'ok' : 'err');
 }
 
@@ -1654,7 +1654,7 @@ async function snoozeNotifications(minutes) {
         body: JSON.stringify({ action: 'save_notify_global', snooze_minutes: minutes }) });
     _snoozeUntil = Math.floor(Date.now() / 1000) + minutes * 60;
     _renderSnoozeState();
-    showToast(`Notifications snoozed for ${minutes >= 60 ? (minutes/60) + 'h' : minutes + ' min'}`, 'ok');
+    showToast(`${t('Notifications snoozed for')} ${minutes >= 60 ? (minutes/60) + t('h') : minutes + ' ' + t('min')}`, 'ok');
 }
 
 async function cancelSnooze() {
@@ -1662,7 +1662,7 @@ async function cancelSnooze() {
         body: JSON.stringify({ action: 'save_notify_global', snooze_minutes: 0 }) });
     _snoozeUntil = 0;
     _renderSnoozeState();
-    showToast('Snooze cancelled', 'ok');
+    showToast(t('Snooze cancelled'), 'ok');
 }
 
 function _renderSnoozeState() {
@@ -1693,7 +1693,7 @@ function _renderSnoozeState() {
         updateCountdown();
         _snoozeTimer = setInterval(updateCountdown, 1000);
     } else {
-        if (statusText) statusText.textContent = 'All notifications active';
+        if (statusText) statusText.textContent = t('All notifications active');
     }
 }
 
@@ -1702,7 +1702,7 @@ async function saveNotifyTimings() {
     const um  = parseInt(document.getElementById('notif-unknown-min')?.value) || 10;
     const r   = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'save_notify_global', down_delay_sec: dd, unknown_guest_min: um }) }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Saved' : 'Error: ' + r.message,
+    showToast(r.status === 'success' ? t('Saved') : t('Error:') + ' ' + r.message,
               r.status === 'success' ? 'ok' : 'err');
     _notifyDownDelaySec = dd;
 }
@@ -1731,7 +1731,7 @@ async function saveTelegramSettings() {
                 chat_id: el('tg-chat-id')?.value.trim() ?? '',
             }),
         }).then(r => r.json());
-        showToast(r.status === 'success' ? 'Telegram saved' : 'Error: ' + r.message,
+        showToast(r.status === 'success' ? t('Telegram saved') : t('Error:') + ' ' + r.message,
                   r.status === 'success' ? 'ok' : 'err');
     } finally { _saveDone(); }
 }
@@ -1746,7 +1746,7 @@ async function testTelegram() {
             chat_id: el('tg-chat-id')?.value.trim() ?? '',
         }),
     }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Message sent ✓' : 'Error: ' + r.message,
+    showToast(r.status === 'success' ? t('Message sent ✓') : t('Error:') + ' ' + r.message,
               r.status === 'success' ? 'ok' : 'err');
 }
 
@@ -1777,10 +1777,10 @@ function _updateSmtpStatusBanner(smtpHost) {
     if (!dot || !txt) return;
     if (smtpHost && smtpHost.trim()) {
         dot.style.color = 'var(--green)';
-        txt.textContent = 'SMTP configured: ' + smtpHost.trim();
+        txt.textContent = t('SMTP configured:') + ' ' + smtpHost.trim();
     } else {
         dot.style.color = 'var(--red)';
-        txt.textContent = 'SMTP not configured — alerts and password recovery will not work.';
+        txt.textContent = t('SMTP not configured — alerts and password recovery will not work.');
     }
 }
 
@@ -1803,7 +1803,7 @@ async function saveEmailSettings() {
                 wakelab_url: el('email-wakelab-url')?.value.trim()  ?? '',
             }),
         }).then(r => r.json());
-        showToast(r.status === 'success' ? 'Email saved' : 'Error: ' + r.message,
+        showToast(r.status === 'success' ? t('Email saved') : t('Error:') + ' ' + r.message,
                   r.status === 'success' ? 'ok' : 'err');
         if (r.status === 'success') _updateSmtpStatusBanner(el('email-smtp-host')?.value.trim() ?? '');
     } finally { _saveDone(); }
@@ -1844,7 +1844,7 @@ async function loadAiConfig() {
     if (mdl) { mdl.value = d.ai_model || ''; mdl.placeholder = _AI_DEFAULTS[provider]?.model || ''; }
 
     const key = document.getElementById('ai-api-key');
-    if (key) key.placeholder = d.ai_api_key === '••••••••' ? '(saved)' : (_AI_DEFAULTS[provider]?.keyHint || 'API Key');
+    if (key) key.placeholder = d.ai_api_key === '••••••••' ? t('(saved)') : (_AI_DEFAULTS[provider]?.keyHint || t('API Key'));
 
     // Personalización
     const g = id => document.getElementById(id);
@@ -1869,9 +1869,9 @@ async function saveAiEnabled(chk) {
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'update_setting', key: 'ai_enabled', value: chk.checked ? '1' : '0' }),
-    }).then(r => r.json()).catch(() => ({ status: 'error', message: 'Network error' }));
+    }).then(r => r.json()).catch(() => ({ status: 'error', message: t('Network error') }));
     if (r.status !== 'success') {
-        showToast('Error: ' + (r.message || 'could not save'), 'err');
+        showToast(t('Error:') + ' ' + (r.message || t('could not save')), 'err');
         chk.checked = !chk.checked;
         _toggleAiBody(chk.checked);
     }
@@ -1892,7 +1892,7 @@ async function saveAiConfig() {
     const post = (key, value) => fetch('php/api.php', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action:'update_setting', key, value }),
-    }).then(r => r.json()).catch(() => ({ status: 'error', message: 'Network error' }));
+    }).then(r => r.json()).catch(() => ({ status: 'error', message: t('Network error') }));
 
     _saveBusy();
     let results;
@@ -1916,17 +1916,17 @@ async function saveAiConfig() {
     // actual API response of each before claiming success.
     const failed = results.find(r => r.status !== 'success');
     if (failed) {
-        showToast('Error saving AI config: ' + (failed.message || 'unknown error'), 'err');
+        showToast(t('Error saving AI config:') + ' ' + (failed.message || t('unknown error')), 'err');
         return;
     }
 
-    showToast('AI configuration saved', 'ok');
+    showToast(t('AI configuration saved'), 'ok');
     if (keyVal && g('ai-api-key')) { g('ai-api-key').value = ''; g('ai-api-key').placeholder = '(saved)'; }
 }
 
 async function testAiConfig(btn) {
     const prev = btn?.innerHTML;
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Generating…'; }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + t('Generating…'); }
     const res = document.getElementById('ai-test-result');
     const msg = document.getElementById('ai-test-msg');
     if (res) res.style.display = 'none';
@@ -1934,7 +1934,7 @@ async function testAiConfig(btn) {
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'test_ai' }),
-    }).then(r => r.json()).catch(() => ({ status: 'error', message: 'Network error' }));
+    }).then(r => r.json()).catch(() => ({ status: 'error', message: t('Network error') }));
 
     if (btn) { btn.disabled = false; btn.innerHTML = prev; }
 
@@ -1946,7 +1946,7 @@ async function testAiConfig(btn) {
         if (meta) meta.textContent = (r.data?.provider || '') + ' · ' + (r.data?.model || '') + tgNote;
         res.style.display = '';
     } else {
-        showToast('AI Error: ' + (r.message || 'No response'), 'err');
+        showToast(t('AI Error:') + ' ' + (r.message || t('No response')), 'err');
     }
 }
 
@@ -1969,12 +1969,12 @@ async function saveTemplates() {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify(tpls),
     }).then(r => r.json()).finally(() => _saveDone());
-    showToast(r.status === 'success' ? 'Templates saved' : 'Error: ' + r.message,
+    showToast(r.status === 'success' ? t('Templates saved') : t('Error:') + ' ' + r.message,
               r.status === 'success' ? 'ok' : 'err');
 }
 
 async function resetTemplates(btn) {
-    if (!confirm('Restore templates to their default values?')) return;
+    if (!confirm(t('Restore templates to their default values?'))) return;
     const prev = btn?.innerHTML;
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
     const r = await fetch('php/api.php', {
@@ -1982,12 +1982,12 @@ async function resetTemplates(btn) {
         body: JSON.stringify({ action: 'reset_templates' }),
     }).then(r => r.json());
     if (btn) { btn.disabled = false; btn.innerHTML = prev; }
-    if (r.status !== 'success') { showToast('Error: ' + r.message, 'err'); return; }
+    if (r.status !== 'success') { showToast(t('Error:') + ' ' + r.message, 'err'); return; }
     Object.entries(r.data).forEach(([key, val]) => {
         const ta = document.getElementById('tpl-' + key);
         if (ta) ta.value = val;
     });
-    showToast('Templates restored', 'ok');
+    showToast(t('Templates restored'), 'ok');
 }
 
 // ── DEBUG ─────────────────────────────────────────────────────────────────
@@ -1998,15 +1998,15 @@ async function saveUser(btn) {
     const passCurrent = document.getElementById('acc-pass-current')?.value;
     const passNew     = document.getElementById('acc-pass-new')?.value;
     const passConfirm = document.getElementById('acc-pass-confirm')?.value;
-    if (!passCurrent) { showToast('Enter current password', 'err'); return; }
-    if (passNew && passNew !== passConfirm) { showToast('New passwords do not match', 'err'); return; }
+    if (!passCurrent) { showToast(t('Enter current password'), 'err'); return; }
+    if (passNew && passNew !== passConfirm) { showToast(t('New passwords do not match'), 'err'); return; }
     btn.disabled = true;
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'update_user', usuario, email, pass_current: passCurrent, pass_new: passNew || null }),
     }).then(r => r.json());
     btn.disabled = false;
-    showToast(r.status === 'success' ? 'Data updated' : r.message,
+    showToast(r.status === 'success' ? t('Data updated') : r.message,
               r.status === 'success' ? 'ok' : 'err');
     if (r.status === 'success') {
         document.getElementById('acc-pass-current').value = '';
@@ -2034,7 +2034,7 @@ function _dbgDone(btn) {
 }
 
 async function checkSshKey(serverId, btn) {
-    const out = _dbgStart('dbg-ssh-' + serverId, btn, 'Checking SSH…');
+    const out = _dbgStart('dbg-ssh-' + serverId, btn, t('Checking SSH…'));
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'check_ssh_key', server_id: serverId }),
@@ -2044,21 +2044,21 @@ async function checkSshKey(serverId, btn) {
 }
 
 async function debugIdleActive(serverId, btn) {
-    const out = _dbgStart('dbg-idle-active-' + serverId, btn, 'Evaluating…');
+    const out = _dbgStart('dbg-idle-active-' + serverId, btn, t('Evaluating…'));
     const r = await fetch('php/api.php?action=debug_idle_active&server_id=' + serverId)
         .then(r => r.json()).catch(() => null);
     _dbgDone(btn);
     if (!out) return;
-    if (!r || r.status !== 'success') { out.textContent = '❌ ' + (r?.message || 'Error'); return; }
+    if (!r || r.status !== 'success') { out.textContent = '❌ ' + (r?.message || t('Error')); return; }
     const d = r.data;
     const lines = d.pasos.map(p => (p.ok ? '✅' : '❌') + ' [paso ' + p.paso + '] ' + p.msg);
     lines.push('');
-    lines.push('→ idle_active returns: ' + d.resultado + (d.resultado === '1' ? ' (script will detect idle)' : ' (script will not shut down)'));
+    lines.push(t('→ idle_active returns:') + ' ' + d.resultado + (d.resultado === '1' ? ' ' + t('(script will detect idle)') : ' ' + t('(script will not shut down)')));
     out.textContent = lines.join('\n');
 }
 
 async function fetchIdleLog(serverId, btn) {
-    const out = _dbgStart('idle-log-' + serverId, btn, 'Reading log…');
+    const out = _dbgStart('idle-log-' + serverId, btn, t('Reading log…'));
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'get_idle_log', server_id: serverId }),
@@ -2070,11 +2070,11 @@ async function fetchIdleLog(serverId, btn) {
 }
 
 async function debugIdleApi(serverId, hostname, btn) {
-    const out = _dbgStart('dbg-api-' + serverId, btn, 'Querying API…');
+    const out = _dbgStart('dbg-api-' + serverId, btn, t('Querying API…'));
     try {
         const text = await fetch('php/api.php?action=idle_config&host=' + encodeURIComponent(hostname))
             .then(r => r.text());
-        if (out) out.textContent = text || '(no response)';
+        if (out) out.textContent = text || t('(no response)');
     } catch(e) {
         if (out) out.textContent = '❌ ' + e.message;
     }
@@ -2082,7 +2082,7 @@ async function debugIdleApi(serverId, hostname, btn) {
 }
 
 async function debugIdleCron(serverId, btn) {
-    const out = _dbgStart('dbg-cron-' + serverId, btn, 'Checking via SSH…');
+    const out = _dbgStart('dbg-cron-' + serverId, btn, t('Checking via SSH…'));
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'debug_idle_cron', server_id: serverId }),
@@ -2092,28 +2092,28 @@ async function debugIdleCron(serverId, btn) {
     if (r.status !== 'success') { out.textContent = '❌ ' + r.message; return; }
     const d = r.data;
     out.textContent = [
-        '── Script ──────────────────────────',
+        '── ' + t('Script') + ' ──────────────────────────',
         d.script,
         '',
-        '── Log ─────────────────────────────',
-        'Script writes to: ' + d.log_file,
-        'Debug reads from: ' + d.log_path,
+        '── ' + t('Log') + ' ─────────────────────────────',
+        t('Script writes to:') + ' ' + d.log_file,
+        t('Debug reads from:') + ' ' + d.log_path,
         '',
-        '── Cron ────────────────────────────',
+        '── ' + t('Cron') + ' ────────────────────────────',
         d.cron,
-        'Cron service: ' + d.crond,
+        t('Cron service:') + ' ' + d.crond,
         '',
-        '── WakeLab (desde el host) ─────────',
+        '── ' + t('WakeLab (from the host)') + ' ─────────',
         d.wakelab,
         '',
-        '── Entrada esperada ────────────────',
+        '── ' + t('Expected entry') + ' ────────────────',
         d.cron_entry,
     ].join('\n');
 }
 
 async function cleanIdleHost(serverId, btn) {
-    if (!confirm('Delete script, log and cron from the remote server? This clears everything to start from scratch.')) return;
-    const out = _dbgStart('dbg-clean-' + serverId, btn, 'Cleaning…');
+    if (!confirm(t('Delete script, log and cron from the remote server? This clears everything to start from scratch.'))) return;
+    const out = _dbgStart('dbg-clean-' + serverId, btn, t('Cleaning…'));
     const r = await fetch('php/api.php', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'clean_idle_host', server_id: serverId }),
@@ -2122,7 +2122,7 @@ async function cleanIdleHost(serverId, btn) {
     if (!out) return;
     if (r.status !== 'success') { out.textContent = '❌ ' + r.message; return; }
     out.textContent = r.data.cleaned
-        ? '✅ Cleanup complete. You can re-deploy from scratch.'
+        ? '✅ ' + t('Cleanup complete. You can re-deploy from scratch.')
         : '⚠️ ' + r.data.result;
     // Limpiar outputs de los otros checks
     ['dbg-api-','dbg-cron-','idle-log-'].forEach(p => {
@@ -2148,7 +2148,7 @@ async function testEmail() {
             wakelab_url: el('email-wakelab-url')?.value.trim()     ?? '',
         }),
     }).then(r => r.json());
-    showToast(r.status === 'success' ? 'Email sent ✓' : 'Error: ' + r.message,
+    showToast(r.status === 'success' ? t('Email sent ✓') : t('Error:') + ' ' + r.message,
               r.status === 'success' ? 'ok' : 'err');
 }
 

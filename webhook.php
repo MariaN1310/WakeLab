@@ -168,6 +168,37 @@ function wh_pingHost(string $ip): bool {
     return false;
 }
 
+// Despierta un server: si es VM/LXC gestionada por un host Proxmox, usa la API
+// (igual que el boot programado); si no, manda WoL por su MAC. Devuelve true si se
+// pudo mandar la señal (no garantiza que arranque, solo que el comando salió bien).
+function wh_wakeServer(PDO $pdo, array $srv): bool {
+    $vmid    = intval($srv['proxmox_vmid']      ?? 0);
+    $pveSrvId = intval($srv['proxmox_server_id'] ?? 0);
+
+    if ($vmid && $pveSrvId) {
+        require_once __DIR__ . '/php/pve.php';
+        $tok = $pdo->prepare("SELECT * FROM api_tokens WHERE server_id=?");
+        $tok->execute([$pveSrvId]);
+        $t = $tok->fetch();
+        $s = $pdo->prepare("SELECT ip,port FROM servers WHERE id=?");
+        $s->execute([$pveSrvId]);
+        $host = $s->fetch();
+        if ($t && $host) {
+            $pve = new PVEClient($host['ip'], (int)$host['port'], $t['api_user'], $t['token_id'], wlDecrypt($t['token_secret']));
+            if ($pve->startGuest($vmid)) return true;
+        }
+        return false; // no reintentar WoL para una VM — no tiene sentido sin la API
+    }
+
+    $macs = array_values(array_filter(
+        array_map(fn($m) => str_replace([':', '-'], '', trim($m)), explode(',', $srv['mac'] ?? '')),
+        fn($m) => strlen($m) === 12
+    ));
+    $ok = false;
+    foreach ($macs as $m) { if (wh_sendWOL($m)) $ok = true; }
+    return $ok;
+}
+
 function wh_shutdownServer(PDO $pdo, array $srv, string $reason): string {
     $srvId        = $srv['id'];
     $ip           = $srv['ip'];
@@ -310,6 +341,9 @@ switch ($event) {
         wh_setSetting($pdo, 'ups_onbatt_since', (string)time());
         wh_setSetting($pdo, 'ups_name_active', $upsName);
         wh_setSetting($pdo, 'ups_pending_hosts', json_encode($pendingHosts));
+        // La luz se cortó de nuevo: cancelar cualquier wake que estuviera esperando
+        // a que se estabilice (evita prender servers en medio de un parpadeo de luz).
+        wh_setSetting($pdo, 'ups_wake_pending', '[]');
         break;
 
     case 'lowbatt':
@@ -327,50 +361,96 @@ switch ($event) {
         // Limpiar timer pendiente — ya apagamos todo
         wh_setSetting($pdo, 'ups_current_state', 'lowbatt');
         wh_setSetting($pdo, 'ups_pending_hosts', '[]');
+        wh_setSetting($pdo, 'ups_wake_pending', '[]');
         break;
 
     case 'online':
-        $prevState = getSetting($pdo, 'ups_current_state', '');
-        wh_log($pdo, null, 'ok', "UPS '$upsName': power restored — cancelling timer and waking hosts");
+        $stabilizeSec = intval(getSetting($pdo, 'ups_wake_stabilize_sec', '120'));
+        wh_log($pdo, null, 'ok',
+            "UPS '$upsName': power restored — cancelling shutdown timer"
+            . ($stabilizeSec > 0 ? "; waking hosts after {$stabilizeSec}s of stable power" : "; waking hosts"));
 
-        // Cancelar timer pendiente
+        // Cancelar timer de apagado pendiente (apagados que todavía no se habían disparado)
         wh_setSetting($pdo, 'ups_current_state', 'online');
         wh_setSetting($pdo, 'ups_pending_hosts', '[]');
         wh_setSetting($pdo, 'ups_onbatt_since', '');
 
-        $wolRetryList = [];
+        $wakeCandidates  = [];
+        $watchCandidates = [];
         foreach ($upsManagedServers as $srv) {
             if ($srv['ups_last_state'] !== 'online') continue;
-            // Skip WoL if server is already reachable — it never went down or came back on its own
+
             if (wh_pingHost($srv['ip'])) {
-                wh_log($pdo, $srv['id'], 'ok', "{$srv['hostname']}: already online after power restore — skipping WoL");
-                $affectedLog[] = ['hostname' => $srv['hostname'], 'result' => 'already_online'];
+                // Sigue respondiendo — pero si le habíamos mandado apagarse hace poco (timer o
+                // immediate), el apagado del SO puede seguir en curso aunque el ping todavía
+                // conteste (ver incidente 2026-12-25: el host tardó ~3 min en terminar de
+                // apagarse después de que la luz ya había vuelto). No se puede cancelar un
+                // apagado de SO ya en curso de forma fiable, pero sí podemos vigilarlo y
+                // despertarlo solo en cuanto se caiga, en vez de asumir que "ya está a salvo".
+                $paRaw = getSetting($pdo, 'pa_' . $srv['id'], '');
+                $pa    = $paRaw !== '' ? json_decode($paRaw, true) : null;
+                $recentShutdown = $pa && in_array($pa['action'] ?? '', ['ups_shutdown', 'ups_shutdown_timer'], true)
+                    && (time() - intval($pa['ts'] ?? 0)) < 900; // últimos 15 min
+                if ($recentShutdown) {
+                    wh_log($pdo, $srv['id'], 'warn',
+                        "{$srv['hostname']}: todavía responde pero se le había mandado apagar — vigilando por si termina de apagarse");
+                    $watchCandidates[] = [
+                        'id'                 => $srv['id'],
+                        'hostname'           => $srv['hostname'],
+                        'mac'                => $srv['mac'] ?? '',
+                        'proxmox_vmid'       => intval($srv['proxmox_vmid'] ?? 0),
+                        'proxmox_server_id'  => intval($srv['proxmox_server_id'] ?? 0),
+                        'deadline'           => time() + 600, // vigilar hasta 10 minutos
+                    ];
+                    $affectedLog[] = ['hostname' => $srv['hostname'], 'result' => 'watching'];
+                } else {
+                    wh_log($pdo, $srv['id'], 'ok', "{$srv['hostname']}: already online after power restore — skipping WoL");
+                    $affectedLog[] = ['hostname' => $srv['hostname'], 'result' => 'already_online'];
+                }
                 continue;
             }
-            $mac  = $srv['mac'] ?? '';
-            $macs = array_values(array_filter(
-                array_map(fn($m) => str_replace([':', '-'], '', trim($m)), explode(',', $mac)),
-                fn($m) => strlen($m) === 12
-            ));
-            $ok = false;
-            foreach ($macs as $m) {
-                if (wh_sendWOL($m)) $ok = true;
-            }
-            if ($ok) {
-                wh_setPendingAction($pdo, $srv['id'], 'wake');
-                $wolRetryList[] = [
-                    'id'       => $srv['id'],
-                    'hostname' => $srv['hostname'],
-                    'mac'      => $mac,
-                    'deadline' => time() + 600, // reintentar hasta 10 minutos
-                ];
-            }
-            wh_log($pdo, $srv['id'], $ok ? 'ok' : 'err',
-                $ok ? "{$srv['hostname']}: WoL sent (UPS online)" : "{$srv['hostname']}: error sending WoL");
-            $affectedLog[] = ['hostname' => $srv['hostname'], 'result' => $ok ? 'wol_sent' : 'error'];
+
+            // Offline: encolar para despertar, pero solo después de que la luz se mantenga
+            // estable (evita ciclos de wake/apagado en cortes intermitentes).
+            $wakeCandidates[] = [
+                'id'                => $srv['id'],
+                'hostname'          => $srv['hostname'],
+                'mac'               => $srv['mac'] ?? '',
+                'proxmox_vmid'      => intval($srv['proxmox_vmid'] ?? 0),
+                'proxmox_server_id' => intval($srv['proxmox_server_id'] ?? 0),
+            ];
+            $affectedLog[] = ['hostname' => $srv['hostname'], 'result' => 'wake_queued'];
         }
-        if (!empty($wolRetryList)) {
-            wh_setSetting($pdo, 'ups_wol_pending', json_encode($wolRetryList));
+
+        if ($stabilizeSec <= 0) {
+            // Sin estabilización: despertar ya mismo (comportamiento anterior).
+            $wolRetryList = [];
+            foreach ($wakeCandidates as $wc) {
+                $ok = wh_wakeServer($pdo, $wc);
+                if ($ok) {
+                    wh_setPendingAction($pdo, $wc['id'], 'wake');
+                    $wolRetryList[] = $wc + ['deadline' => time() + 600];
+                }
+                wh_log($pdo, $wc['id'], $ok ? 'ok' : 'err', "{$wc['hostname']}: wake sent (UPS online)" . ($ok ? '' : ' — error'));
+            }
+            if (!empty($wolRetryList)) wh_setSetting($pdo, 'ups_wol_pending', json_encode($wolRetryList));
+            wh_setSetting($pdo, 'ups_wake_pending', '[]');
+        } elseif (!empty($wakeCandidates)) {
+            wh_setSetting($pdo, 'ups_wake_pending', json_encode([
+                'since'      => time(),
+                'candidates' => $wakeCandidates,
+            ]));
+        } else {
+            wh_setSetting($pdo, 'ups_wake_pending', '[]');
+        }
+
+        if (!empty($watchCandidates)) {
+            $existingWatch = json_decode(getSetting($pdo, 'ups_watch_shutdown', '[]'), true) ?: [];
+            $existingIds   = array_column($existingWatch, 'id');
+            foreach ($watchCandidates as $wc) {
+                if (!in_array($wc['id'], $existingIds, true)) $existingWatch[] = $wc;
+            }
+            wh_setSetting($pdo, 'ups_watch_shutdown', json_encode($existingWatch));
         }
         break;
 

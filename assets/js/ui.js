@@ -37,17 +37,17 @@ function toggleServerVisibility(id, visible) {
         body: JSON.stringify({action:'toggle_visibility', server_id:id, visible})})
     .then(r=>r.json())
     .then(d=>{
-        if (d.status==='success') showToast(visible ? 'Host visible on dashboard' : 'Host hidden from dashboard', 'info');
+        if (d.status==='success') showToast(visible ? t('Host visible on dashboard') : t('Host hidden from dashboard'), 'info');
         else {
             // Revert toggle if failed
             const cb = document.getElementById('vis-' + id);
             if (cb) cb.checked = !visible;
             if (col)    col.style.display    = !visible ? '' : 'none';
             if (sbItem) sbItem.style.display = !visible ? '' : 'none';
-            showToast('Error: '+d.message, 'err');
+            showToast(t('Error:')+' '+d.message, 'err');
         }
     })
-    .catch(()=>showToast('Network error','err'));
+    .catch(()=>showToast(t('Network error'),'err'));
 }
 
 // ── HELPERS ────────────────────────────────────────────────────
@@ -258,12 +258,12 @@ function quickToggle(srvId, type, active) {
             body: JSON.stringify({ action, server_id: srvId, active: active ? 1 : 0 })
         }).then(r => r.json()).then(d => {
             if (d.status !== 'success') {
-                showToast(d.message || 'Error saving', 'err');
+                showToast(d.message || t('Error saving'), 'err');
                 const elId = type === 'schedule' ? 'qsch-' : type === 'shutdown' ? 'qshut-' : 'qidl-';
                 const el = document.getElementById(elId + srvId);
                 if (el) el.checked = !active;
             } else {
-                showToast(type === 'schedule' ? 'Boot schedule updated' : type === 'shutdown' ? 'Shutdown schedule updated' : 'Idle updated', 'ok');
+                showToast(type === 'schedule' ? t('Boot schedule updated') : type === 'shutdown' ? t('Shutdown schedule updated') : t('Idle updated'), 'ok');
                 // Idle — solo sincronizar toggle del panel
                 if (type === 'idle') {
                     const tabEl = document.getElementById('idle-toggle-' + srvId);
@@ -275,7 +275,7 @@ function quickToggle(srvId, type, active) {
                     syncQuickCfg(srvId, schOn, shutOn);
                 }
             }
-        }).catch(() => showToast('Network error', 'err'));
+        }).catch(() => showToast(t('Network error'), 'err'));
     }, 400));
 }
 
@@ -289,14 +289,14 @@ const _AM_COLORS = {
 };
 
 const AM = {
-    shutdown: { label:'Shutdown',  biIcon:'bi-power',                color:'red',   desc:'The server will be safely shut down.' },
-    reboot:   { label:'Reboot',    biIcon:'bi-arrow-clockwise',      color:'blue',  desc:'The server will be rebooted.' },
-    wol:      { label:'Wake up',   biIcon:'bi-lightning-charge-fill',color:'green', desc:'A magic packet will be sent to wake the server.' },
+    shutdown: { label:t('Shutdown'),  biIcon:'bi-power',                color:'red',   desc:t('The server will be safely shut down.') },
+    reboot:   { label:t('Reboot'),    biIcon:'bi-arrow-clockwise',      color:'blue',  desc:t('The server will be rebooted.') },
+    wol:      { label:t('Wake up'),   biIcon:'bi-lightning-charge-fill',color:'green', desc:t('A magic packet will be sent to wake the server.') },
 };
 const GM = {
-    stop:   { label:'Shutdown', biIcon:'bi-power',           color:'red',   desc:'The guest will be safely shut down.' },
-    reboot: { label:'Reboot',   biIcon:'bi-arrow-clockwise', color:'blue',  desc:'The guest will be rebooted.' },
-    start:  { label:'Start',    biIcon:'bi-play-fill',        color:'green', desc:'The guest will be started.' },
+    stop:   { label:t('Shutdown'), biIcon:'bi-power',           color:'red',   desc:t('The guest will be safely shut down.') },
+    reboot: { label:t('Reboot'),   biIcon:'bi-arrow-clockwise', color:'blue',  desc:t('The guest will be rebooted.') },
+    start:  { label:t('Start'),    biIcon:'bi-play-fill',        color:'green', desc:t('The guest will be started.') },
 };
 
 function _applyModal(title, desc, badge, badgeIcon, m) {
@@ -312,7 +312,7 @@ function _applyModal(title, desc, badge, badgeIcon, m) {
     badgeEl.innerHTML = `<i class="bi ${badgeIcon} me-1"></i>${badge}`;
     const cb = document.getElementById('confirmBtn');
     cb.className = 'btn am-confirm-btn ' + c.btn;
-    cb.textContent = 'Confirm'; cb.disabled = false;
+    cb.textContent = t('Confirm'); cb.disabled = false;
 }
 
 function confirmAction(id, hn, cmd) {
@@ -340,65 +340,65 @@ function closeModal(){
 document.getElementById('actionModal').addEventListener('hidden.bs.modal', ()=>{
     pendingAction=null; pendingGuest=null;
     const cb = document.getElementById('confirmBtn');
-    cb.disabled = false; cb.textContent = 'Confirm';
+    cb.disabled = false; cb.textContent = t('Confirm');
 });
 
 document.getElementById('confirmBtn').addEventListener('click',()=>{
     const cb=document.getElementById('confirmBtn');
-    cb.textContent='Sending…'; cb.disabled=true;
+    cb.textContent=t('Sending…'); cb.disabled=true;
 
     if(cb.dataset.mode==='guest'){
-        if(!pendingGuest){cb.textContent='Execute';cb.disabled=false;return;}
+        if(!pendingGuest){cb.textContent=t('Execute');cb.disabled=false;return;}
         const pg=pendingGuest;
         fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({action:'guest_action',...pg})})
         .then(r=>r.json())
         .then(d=>{
             closeModal();
-            if(d.status==='already'){showToast(d.message||'Already in that state','info');return;}
-            if(d.status==='locked') {showToast(d.message||'Signal in progress, please wait','warn');return;}
+            if(d.status==='already'){showToast(d.message||t('Already in that state'),'info');return;}
+            if(d.status==='locked') {showToast(d.message||t('Signal in progress, please wait'),'warn');return;}
             if(d.status==='success') showToast(`#${pg.vmid} — ${pg.command} OK`,'ok');
-            else showToast('Error: '+(d.message||'check logs'),'err');
+            else showToast(t('Error:')+' '+(d.message||t('check logs')),'err');
             setTimeout(refreshStatus,2500);
             setTimeout(loadLogs,600);
         })
-        .catch(()=>{showToast('Network error','err');cb.textContent='Execute';cb.disabled=false;});
+        .catch(()=>{showToast(t('Network error'),'err');cb.textContent=t('Execute');cb.disabled=false;});
 
     } else if(cb.dataset.mode==='delete'){
-        if(!pendingAction){cb.textContent='Delete';cb.disabled=false;return;}
+        if(!pendingAction){cb.textContent=t('Delete');cb.disabled=false;return;}
         const pa=pendingAction;
         fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({action:'delete_server',server_id:pa.server_id})})
         .then(r=>r.json())
         .then(d=>{
             closeModal();
-            if(d.status==='success'){showToast('Server deleted','ok');setTimeout(()=>location.reload(),1000);}
-            else showToast(d.message||'Error','err');
+            if(d.status==='success'){showToast(t('Server deleted'),'ok');setTimeout(()=>location.reload(),1000);}
+            else showToast(d.message||t('Error'),'err');
         })
-        .catch(()=>{showToast('Error','err');cb.textContent='Delete';cb.disabled=false;});
+        .catch(()=>{showToast(t('Error'),'err');cb.textContent=t('Delete');cb.disabled=false;});
 
     } else {
-        if(!pendingAction){cb.textContent='Execute';cb.disabled=false;return;}
+        if(!pendingAction){cb.textContent=t('Execute');cb.disabled=false;return;}
         const pa=pendingAction;
         fetch('php/api.php',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({action:'server_action',...pa})})
         .then(r=>r.json())
         .then(d=>{
             closeModal();
-            if(d.status==='already'){showToast(d.message||'Already in that state','info');return;}
-            if(d.status==='locked') {showToast(d.message||'Signal in progress, please wait','warn');return;}
+            if(d.status==='already'){showToast(d.message||t('Already in that state'),'info');return;}
+            if(d.status==='locked') {showToast(d.message||t('Signal in progress, please wait'),'warn');return;}
             if(d.status==='success'){
-                const _tm={wol:'WoL signal sent',shutdown:'Shutdown signal sent',reboot:'Reboot signal sent'};
-                showToast((_tm[pa.command]||'Signal sent'), 'ok', pa.hostname||'');
+                const _tm={wol:t('WoL signal sent'),shutdown:t('Shutdown signal sent'),reboot:t('Reboot signal sent')};
+                showToast((_tm[pa.command]||t('Signal sent')), 'ok', pa.hostname||'');
                 // #19 — Verificar apagado efectivo después de 90s
                 if (pa.command === 'shutdown') {
                     const shutTimeout = window.serverShutdownTimeout?.get(pa.server_id) ?? 90;
                     window.registerShutdownCheck?.(pa.server_id, pa.hostname, shutTimeout);
                 }
-            } else showToast('Error: '+(d.message||'check logs'),'err');
+            } else showToast(t('Error:')+' '+(d.message||t('check logs')),'err');
             setTimeout(loadLogs,600);
         })
-        .catch(()=>{showToast('Network error','err');cb.textContent='Execute';cb.disabled=false;});
+        .catch(()=>{showToast(t('Network error'),'err');cb.textContent=t('Execute');cb.disabled=false;});
     }
 });
 
@@ -419,7 +419,7 @@ document.getElementById('addModal').addEventListener('hidden.bs.modal', () => {
     document.getElementById('new-step2-idle').style.display       = 'none';
     document.getElementById('new-deploy-result').style.display    = 'none';
     const deployBtn = document.getElementById('new-deploy-btn');
-    if (deployBtn) { deployBtn.textContent = 'Deploy idle script'; deployBtn.disabled = false; deployBtn.className = 'btn btn-outline-primary w-100'; }
+    if (deployBtn) { deployBtn.textContent = t('Deploy idle script'); deployBtn.disabled = false; deployBtn.className = 'btn btn-outline-primary w-100'; }
     const vmToggleRow = document.getElementById('new_is_vm')?.closest('.fmodal-toggle-row');
     if (vmToggleRow) vmToggleRow.style.display = '';
     window._newServerId = null;
@@ -483,8 +483,8 @@ function onNewHypChange(val){
     // PVE/PBS: usuario + token ID + secret
     if (userRow) userRow.style.display = isTN ? 'none' : '';
     if (tidRow)  tidRow.style.display  = (isTN || isOMV) ? 'none' : '';
-    if (userLbl) userLbl.textContent   = isOMV ? 'User' : 'API User';
-    if (lbl)     lbl.textContent       = isTN  ? 'API Key' : isOMV ? 'Password' : 'Token Secret';
+    if (userLbl) userLbl.textContent   = isOMV ? t('User') : t('API User');
+    if (lbl)     lbl.textContent       = isTN  ? t('API Key') : isOMV ? t('Password') : t('Token Secret');
 
     // OMV: pre-fill usuario admin
     const apuEl = document.getElementById('new_apu');
@@ -642,7 +642,7 @@ function openVmDrawer(srvId, vm) {
 
         // Cargar y mostrar schedule/idle del servidor vinculado
         const infoEl = document.getElementById('vd-linked-info');
-        if (infoEl) infoEl.innerHTML = '<span style="color:var(--text-dim)">loading…</span>';
+        if (infoEl) infoEl.innerHTML = '<span style="color:var(--text-dim)">' + t('loading…') + '</span>';
         fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({action:'get_server_schedule', server_id: vm.linked_server_id})})
         .then(r=>r.json())
@@ -656,9 +656,8 @@ function openVmDrawer(srvId, vm) {
         if (secLinked) secLinked.style.display = 'none';
 
         // Cargar schedule + idle + meta en un solo fetch
-        const _vdDtz = (typeof loadUiPrefs === 'function' ? loadUiPrefs() : JSON.parse(localStorage.getItem('wakelab_ui')||'{}')).timezone || '';
         fetch('php/api.php', {method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({action:'get_guest_data', server_id: srvId, vmid: vm.vmid, display_tz: _vdDtz})})
+            body: JSON.stringify({action:'get_guest_data', server_id: srvId, vmid: vm.vmid})})
         .then(r=>r.json())
         .then(resp => {
             const s = resp.data?.schedule;
@@ -768,9 +767,9 @@ function tnDrawerAction(cmd) {
     .then(r => r.json())
     .then(d => {
         if (d.status === 'success') showToast(`${name} — ${cmd}`, 'ok');
-        else showToast(`Error: ${d.message || 'unknown'}`, 'err');
+        else showToast(`${t('Error:')} ${d.message || t('unknown')}`, 'err');
     })
-    .catch(() => showToast('Network error', 'err'));
+    .catch(() => showToast(t('Network error'), 'err'));
 }
 
 function drawerAction(cmd) {
@@ -872,9 +871,9 @@ document.addEventListener('click', e => {
 });
 
 function vmPill(s){
-    if(s==='running') return '<span class="badge bg-success">running</span>';
-    if(s==='stopped') return '<span class="badge bg-secondary">stopped</span>';
-    if(s==='paused')  return '<span class="badge bg-warning">paused</span>';
+    if(s==='running') return '<span class="badge bg-success">' + t('running') + '</span>';
+    if(s==='stopped') return '<span class="badge bg-secondary">' + t('stopped') + '</span>';
+    if(s==='paused')  return '<span class="badge bg-warning">' + t('paused') + '</span>';
     return `<span class="badge bg-secondary">${escHtml(s)}</span>`;
 }
 
@@ -914,7 +913,7 @@ function renderVMs(id, vms, type, extra) {
     // ── PVE: guests estilo Proxmox ────────────────────────────────
     if (!vms || !vms.length) {
         if (!el.querySelector('.vm-card')) {
-            el.innerHTML = '<div class="loading" style="grid-column:1/-1">no VMs or containers — check token and permissions</div>';
+            el.innerHTML = '<div class="loading" style="grid-column:1/-1">' + t('no VMs or containers — check token and permissions') + '</div>';
         }
         return;
     }
@@ -969,7 +968,7 @@ function renderVMs(id, vms, type, extra) {
             el.appendChild(card);
         }
 
-        const urlArrow = vmUrl ? `<a href="${escHtml(vmUrl)}" target="_blank" rel="noopener" title="Open ${vmName}" onclick="event.stopPropagation()" style="color:var(--blue);opacity:.75;margin-left:4px;font-size:12px;line-height:1;text-decoration:none" tabindex="-1">↗</a>` : '';
+        const urlArrow = vmUrl ? `<a href="${escHtml(vmUrl)}" target="_blank" rel="noopener" title="${t('Open')} ${vmName}" onclick="event.stopPropagation()" style="color:var(--blue);opacity:.75;margin-left:4px;font-size:12px;line-height:1;text-decoration:none" tabindex="-1">↗</a>` : '';
 
         card.innerHTML = `
             <div class="vm-card-top">
@@ -1030,7 +1029,7 @@ function renderTrueNAS(id, el, extra) {
     if (!pools.length && !apps.length && !vms.length && !disks.length) {
         el.className = '';
         el.style.cssText = '';
-        el.innerHTML = '<div class="loading">no data — check API key and permissions</div>';
+        el.innerHTML = '<div class="loading">' + t('no data — check API key and permissions') + '</div>';
         return;
     }
 
@@ -1062,7 +1061,7 @@ function renderTrueNAS(id, el, extra) {
 
     // ── Pools ──────────────────────────────────────────────────
     if (pools.length) {
-        el.appendChild(tnSectionHeader('Pools ZFS', true));
+        el.appendChild(tnSectionHeader(t('Pools ZFS'), true));
         const poolGrid = document.createElement('div');
         poolGrid.className = 'vm-grid'; poolGrid.style.marginTop = '0';
         pools.forEach(pool => {
@@ -1270,7 +1269,7 @@ function renderTrueNAS(id, el, extra) {
                     ${uuid ? `<button onclick="dismissTrueNASAlert(${id},'${safeUuid}',this)"
                         style="background:var(--bg2);border:1px solid var(--border);color:var(--text-dim);
                                cursor:pointer;font-size:10px;border-radius:4px;padding:2px 8px;line-height:1.4"
-                        title="Dismiss">✕ dismiss</button>` : ''}
+                        title="${t('Dismiss')}">✕ ${t('dismiss')}</button>` : ''}
                 </div>`;
             alertGrid.appendChild(card);
         });
@@ -1293,7 +1292,7 @@ async function dismissTrueNASAlert(srvId, uuid, btn) {
         } else {
             btn.disabled = false;
             btn.textContent = '×';
-            alert('Error: ' + (d.message || 'could not dismiss'));
+            alert(t('Error:') + ' ' + (d.message || t('could not dismiss')));
         }
     } catch(e) {
         btn.disabled = false;
@@ -1309,7 +1308,7 @@ function renderPBS(id, el, extra) {
     if (!datastores.length && !tasks.length) {
         el.className = '';
         el.style.cssText = '';
-        el.innerHTML = '<div class="loading">no datastores or tasks — check token and permissions</div>';
+        el.innerHTML = '<div class="loading">' + t('no datastores or tasks — check token and permissions') + '</div>';
         return;
     }
 
@@ -1385,12 +1384,12 @@ function renderPBS(id, el, extra) {
     // ── Tareas recientes ────────────────────────────────────────
     if (tasks.length) {
         const PBS_PAGE = 6;
-        el.appendChild(tnSectionHeader('Recent tasks'));
+        el.appendChild(tnSectionHeader(t('Recent tasks')));
 
         // Search box
         const searchWrap = document.createElement('div');
         searchWrap.style.cssText = 'margin-bottom:8px';
-        searchWrap.innerHTML = `<input type="text" placeholder="Search task…"
+        searchWrap.innerHTML = `<input type="text" placeholder="${t('Search task…')}"
             style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;
                    padding:5px 8px;font-size:11px;color:var(--text-muted);outline:none"
             oninput="pbsTaskFilter(this)">`;
@@ -1485,7 +1484,7 @@ function onHypChange(id, val){
         <div class="row g-2">
           <div class="col-4"><div class="form-row"><span class="form-label">Usuario</span><input id="apu_${id}" class="form-control" value="root@pam"></div></div>
           <div class="col-4"><div class="form-row"><span class="form-label">Token ID</span><input id="tid_${id}" class="form-control" value="panel"></div></div>
-          <div class="col-4"><div class="form-row"><span class="form-label">Secret</span><input id="tsc_${id}" class="form-control" type="password" placeholder="UUID" autocomplete="new-password"></div></div>
+          <div class="col-4"><div class="form-row"><span class="form-label">${t('Secret')}</span><input id="tsc_${id}" class="form-control" type="password" placeholder="UUID" autocomplete="new-password"></div></div>
         </div></div>`;
     } else if(isTN){
         html=`<hr style="margin:8px 0"><div class="cfg-col"><div class="row g-2">
@@ -1533,7 +1532,7 @@ const _DT_SHARED_LANG = {
     infoEmpty:        '',
     infoFiltered:     '(of _MAX_ total)',
     paginate:         { previous: '‹', next: '›' },
-    zeroRecords:      'No results for the search.',
+    zeroRecords:      t('No results for the search.'),
 };
 
 let _hdbDT = null;
@@ -1542,8 +1541,8 @@ function initHdbDT() {
     if (!document.getElementById('hdb-table')) return;
     _hdbDT = $('#hdb-table').DataTable({
         language: Object.assign({}, _DT_SHARED_LANG, {
-            searchPlaceholder: 'Search host, IP, MAC...',
-            emptyTable:        'No registered hosts.',
+            searchPlaceholder: t('Search host, IP, MAC...'),
+            emptyTable:        t('No registered hosts.'),
         }),
         pageLength: 25,
         order:      [[0, 'desc'], [1, 'asc']],
@@ -1560,8 +1559,8 @@ function initWpDT() {
     if (!document.getElementById('wp-table')) return;
     _wpDT = $('#wp-table').DataTable({
         language: Object.assign({}, _DT_SHARED_LANG, {
-            searchPlaceholder: 'Search proxy...',
-            emptyTable:        'No proxies configured. Use "+ add proxy" to create one.',
+            searchPlaceholder: t('Search proxy...'),
+            emptyTable:        t('No proxies configured. Use "+ add proxy" to create one.'),
         }),
         pageLength: 10,
         order:      [[0, 'asc'], [1, 'asc']],
@@ -1605,7 +1604,7 @@ function updateWpTimeoutHint() {
 
 function openWakeProxyModal(proxy) {
     const isEdit = proxy && proxy.id;
-    document.getElementById('wp-modal-title').textContent = isEdit ? 'Edit Wake Proxy' : 'Add Wake Proxy';
+    document.getElementById('wp-modal-title').textContent = isEdit ? t('Edit Wake Proxy') : t('Add Wake Proxy');
     const wpIconEl   = document.getElementById('wp-modal-icon');
     const wpWrapEl   = document.getElementById('wp-modal-icon-wrap');
     if (wpIconEl) { wpIconEl.className = isEdit ? 'bi bi-pencil-fill' : 'bi bi-lightning-charge-fill'; }
@@ -1636,7 +1635,7 @@ function openWakeProxyModal(proxy) {
 
     // Reset guest dropdown
     const guestSel = document.getElementById('wp-guest');
-    guestSel.innerHTML = '<option value="">— direct service on host —</option>';
+    guestSel.innerHTML = '<option value="">— ' + t('direct service on host') + ' —</option>';
 
     if (proxy?.server_id && isPve) {
         loadWpGuests(proxy.server_id, proxy.guest_vmid, proxy.guest_vmtype);
@@ -1655,16 +1654,16 @@ document.getElementById('wpModal').addEventListener('hidden.bs.modal', () => {
     document.getElementById('wp-id').value = '';
     document.getElementById('wp-guest-row').style.display  = 'none';
     document.getElementById('wp-docker-row').style.display = 'none';
-    document.getElementById('wp-guest').innerHTML = '<option value="">— direct service on host —</option>';
+    document.getElementById('wp-guest').innerHTML = '<option value="">— ' + t('direct service on host') + ' —</option>';
     document.getElementById('wp-timeout').value = 240;
     document.getElementById('wp-active').checked = true;
 });
 
 function loadWpGuests(serverId, selectedVmid, selectedVmtype) {
     const sel = document.getElementById('wp-guest');
-    if (!serverId) { sel.innerHTML = '<option value="">— direct on host —</option>'; return; }
+    if (!serverId) { sel.innerHTML = '<option value="">— ' + t('direct on host') + ' —</option>'; return; }
     wpGetGuests(serverId).then(d => {
-        sel.innerHTML = '<option value="">— direct on host —</option>';
+        sel.innerHTML = '<option value="">— ' + t('direct on host') + ' —</option>';
         if (d.status === 'success' && d.data?.length) {
             d.data.forEach(g => {
                 const val   = g.vmid + '|' + (g.type === 'lxc' ? 'lxc' : 'qemu');
@@ -1676,7 +1675,7 @@ function loadWpGuests(serverId, selectedVmid, selectedVmtype) {
         }
         updateWpTimeoutHint();
     }).catch(() => {
-        sel.innerHTML = '<option value="">— no access to PVE API —</option>';
+        sel.innerHTML = '<option value="">— ' + t('no access to PVE API') + ' —</option>';
     });
 }
 
@@ -1693,11 +1692,11 @@ function onWpServerChange(serverId) {
 
     const guestSel = document.getElementById('wp-guest');
     if (!serverId || !isPve) {
-        if (guestSel) guestSel.innerHTML = '<option value="">— direct service on host —</option>';
+        if (guestSel) guestSel.innerHTML = '<option value="">— ' + t('direct service on host') + ' —</option>';
         updateWpTimeoutHint();
         return;
     }
-    if (guestSel) guestSel.innerHTML = '<option value="">— loading… —</option>';
+    if (guestSel) guestSel.innerHTML = '<option value="">— ' + t('loading…') + ' —</option>';
     loadWpGuests(serverId, null, null);
 }
 
@@ -1728,22 +1727,22 @@ function saveWakeProxy(e) {
         active:           document.getElementById('wp-active').checked ? 1 : 0,
     };
 
-    if (!payload.name)      { showToast('Proxy name is required', 'err'); return; }
-    if (!payload.domain)    { showToast('Domain is required', 'err'); return; }
-    if (!payload.server_id) { showToast('Please select a server', 'err'); return; }
-    if (!payload.dest_ip)   { showToast('Destination IP is required', 'err'); return; }
-    if (!payload.dest_port) { showToast('Destination port is required', 'err'); return; }
+    if (!payload.name)      { showToast(t('Proxy name is required'), 'err'); return; }
+    if (!payload.domain)    { showToast(t('Domain is required'), 'err'); return; }
+    if (!payload.server_id) { showToast(t('Please select a server'), 'err'); return; }
+    if (!payload.dest_ip)   { showToast(t('Destination IP is required'), 'err'); return; }
+    if (!payload.dest_port) { showToast(t('Destination port is required'), 'err'); return; }
 
     const fn = id ? wpUpdate({...payload, id: parseInt(id)}) : wpAdd(payload);
     fn.then(d => {
         if (d.status === 'success') {
-            showToast(id ? 'Proxy updated' : 'Proxy created', 'ok');
+            showToast(id ? t('Proxy updated') : t('Proxy created'), 'ok');
             closeWakeProxyModal();
             reloadWpTable();
         } else {
-            showToast('Error: ' + (d.message || 'unknown'), 'err');
+            showToast(t('Error:') + ' ' + (d.message || t('unknown')), 'err');
         }
-    }).catch(() => showToast('Network error', 'err'));
+    }).catch(() => showToast(t('Network error'), 'err'));
 }
 
 function toggleWakeProxy(id, active) {
@@ -1751,21 +1750,21 @@ function toggleWakeProxy(id, active) {
     if (!proxy) return;
     wpUpdate({...proxy, id, active: active ? 1 : 0, guest_vmid: proxy.guest_vmid || null})
         .then(d => {
-            if (d.status !== 'success') showToast('Error: ' + d.message, 'err');
+            if (d.status !== 'success') showToast(t('Error:') + ' ' + d.message, 'err');
         })
-        .catch(() => showToast('Network error', 'err'));
+        .catch(() => showToast(t('Network error'), 'err'));
 }
 
 function confirmDeleteWakeProxy(id, name) {
-    if (!confirm(`Delete proxy "${name}"?`)) return;
+    if (!confirm(`${t('Delete proxy')} "${name}"?`)) return;
     wpDelete(id).then(d => {
         if (d.status === 'success') {
-            showToast('Proxy deleted', 'ok');
+            showToast(t('Proxy deleted'), 'ok');
             reloadWpTable();
         } else {
-            showToast('Error: ' + d.message, 'err');
+            showToast(t('Error:') + ' ' + d.message, 'err');
         }
-    }).catch(() => showToast('Network error', 'err'));
+    }).catch(() => showToast(t('Network error'), 'err'));
 }
 
 function _updateWpSidebarBadge(entries) {
@@ -1814,9 +1813,9 @@ function reloadWpTable() {
                         onchange="toggleWakeProxy(${wp.id}, this.checked)">
                 </div></td>
                 <td>
-                    <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit proxy"
+                    <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="${t('Edit proxy')}"
                         onclick='openWakeProxyModal(${escAttr(JSON.stringify(wp))})'><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete proxy"
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="${t('Delete proxy')}"
                         onclick="confirmDeleteWakeProxy(${wp.id}, '${escAttr(wp.name)}')"><i class="bi bi-trash"></i></button>
                 </td>
             </tr>`;
@@ -1825,14 +1824,41 @@ function reloadWpTable() {
     });
 }
 
+function applySmbIpDisplay() {
+    const ip = window.WL_LAN_IP || '—';
+    document.querySelectorAll('.smb-ip-display').forEach(el => el.textContent = ip);
+}
+
+function loadSmbCredentials() {
+    smbCredentials().then(d => {
+        if (d.status !== 'success' || !d.data?.password) return;
+        const ip  = window.WL_LAN_IP || '';
+        if (!ip) return;
+        const cmd = `cmdkey /add:${ip} /user:${d.data.user} /pass:${d.data.password}`;
+        const el  = document.getElementById('smb-cmdkey-cmd');
+        const hint = document.getElementById('smb-win11-hint');
+        if (el) el.textContent = cmd;
+        if (hint) hint.style.display = '';
+    }).catch(() => {});
+}
+
+function copySmbCmdkey() {
+    const text = document.getElementById('smb-cmdkey-cmd')?.textContent || '';
+    const icon = document.getElementById('smb-cmdkey-copy-icon');
+    _clipboardCopy(text,
+        () => { if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); } },
+        () => showToast(t('Error copying'), 'err')
+    );
+}
+
 let _smbDT = null;
 function initSmbDT() {
     if (_smbDT) { _smbDT.destroy(); _smbDT = null; }
     if (!document.getElementById('smb-table')) return;
     _smbDT = $('#smb-table').DataTable({
         language: Object.assign({}, _DT_SHARED_LANG, {
-            searchPlaceholder: 'Search share...',
-            emptyTable:        'No shares configured. Use "+ add share" to create one.',
+            searchPlaceholder: t('Search share...'),
+            emptyTable:        t('No shares configured. Use "+ add share" to create one.'),
         }),
         pageLength: 10,
         order:      [[0, 'asc']],
@@ -1845,7 +1871,7 @@ function initSmbDT() {
 
 function openSmbModal(share) {
     const isEdit = share && share.id;
-    document.getElementById('smb-modal-title').textContent = isEdit ? 'Edit SMB share' : 'Add SMB share';
+    document.getElementById('smb-modal-title').textContent = isEdit ? t('Edit SMB share') : t('Add SMB share');
     const iconEl = document.getElementById('smb-modal-icon');
     const wrapEl = document.getElementById('smb-modal-icon-wrap');
     if (iconEl) iconEl.className = isEdit ? 'bi bi-pencil-fill' : 'bi bi-folder-symlink-fill';
@@ -1859,6 +1885,7 @@ function openSmbModal(share) {
     document.getElementById('smb-os-linux').checked   = share ? !!parseInt(share.os_linux)   : false;
     document.getElementById('smb-timeout').value  = share?.boot_timeout_sec || 1200;
     document.getElementById('smb-enabled').checked = share ? !!parseInt(share.enabled) : true;
+    document.getElementById('smb-drive-letter').value = (share?.drive_letter || '').toUpperCase();
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById('smbModal')).show();
 }
@@ -1875,6 +1902,7 @@ document.getElementById('smbModal').addEventListener('hidden.bs.modal', () => {
     document.getElementById('smb-os-linux').checked = false;
     document.getElementById('smb-timeout').value = 1200;
     document.getElementById('smb-enabled').checked = true;
+    document.getElementById('smb-drive-letter').value = '';
 });
 
 function saveSmbShare(e) {
@@ -1888,44 +1916,125 @@ function saveSmbShare(e) {
         os_linux:         document.getElementById('smb-os-linux').checked   ? 1 : 0,
         boot_timeout_sec: parseInt(document.getElementById('smb-timeout').value),
         enabled:          document.getElementById('smb-enabled').checked ? 1 : 0,
+        drive_letter:     (document.getElementById('smb-drive-letter').value || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 1) || null,
     };
 
-    if (!payload.server_id)  { showToast('Please select a server', 'err'); return; }
-    if (!payload.share_name) { showToast('Share name is required', 'err'); return; }
+    if (!payload.server_id)  { showToast(t('Please select a server'), 'err'); return; }
+    if (!payload.share_name) { showToast(t('Share name is required'), 'err'); return; }
     if (!payload.os_windows && !payload.os_mac && !payload.os_linux) {
-        showToast('Select at least one launcher', 'err'); return;
+        showToast(t('Select at least one launcher'), 'err'); return;
     }
 
     const fn = id ? smbUpdate({...payload, id: parseInt(id)}) : smbAdd(payload);
     fn.then(d => {
         if (d.status === 'success') {
-            showToast(id ? 'Share updated' : 'Share created', 'ok');
+            showToast(id ? t('Share updated') : t('Share created'), 'ok');
             closeSmbModal();
             reloadSmbTable();
         } else {
-            showToast('Error: ' + (d.message || 'unknown'), 'err');
+            showToast(t('Error:') + ' ' + (d.message || t('unknown')), 'err');
         }
-    }).catch(() => showToast('Network error', 'err'));
+    }).catch(() => showToast(t('Network error'), 'err'));
 }
 
 function toggleSmbShare(id, enabled) {
     const share = (window.SMB_DATA || []).find(s => parseInt(s.id) === id);
     if (!share) return;
     smbUpdate({...share, id, enabled: enabled ? 1 : 0}).then(d => {
-        if (d.status !== 'success') showToast('Error: ' + d.message, 'err');
-    }).catch(() => showToast('Network error', 'err'));
+        if (d.status !== 'success') showToast(t('Error:') + ' ' + d.message, 'err');
+    }).catch(() => showToast(t('Network error'), 'err'));
 }
 
 function confirmDeleteSmbShare(id, name) {
-    if (!confirm(`Delete share "${name}"?`)) return;
+    if (!confirm(t('Delete share') + ' "' + name + '"?')) return;
     smbDelete(id).then(d => {
         if (d.status === 'success') {
-            showToast('Share deleted', 'ok');
+            showToast(t('Share deleted'), 'ok');
             reloadSmbTable();
         } else {
-            showToast('Error: ' + d.message, 'err');
+            showToast(t('Error:') + ' ' + d.message, 'err');
         }
-    }).catch(() => showToast('Network error', 'err'));
+    }).catch(() => showToast(t('Network error'), 'err'));
+}
+
+// ── Auto-repair de unidades mapeadas en Windows ─────────────────
+
+function renderSmbAutofixRows() {
+    const container = document.getElementById('smb-autofix-rows');
+    if (!container) return;
+    smbList().then(d => {
+        if (d.status !== 'success') return;
+        if (!d.data.length) {
+            container.innerHTML = '<div class="fmodal-hint">' + t('No shares yet — add one above first.') + '</div>';
+            document.getElementById('smb-autofix-output').style.display = 'none';
+            return;
+        }
+        container.innerHTML = d.data.map(sh =>
+            '<div class="row g-2 align-items-center mb-2">'
+            + '<div class="col-auto" style="font-family:monospace;font-size:12.5px;color:var(--text);min-width:110px">' + escHtml(sh.share_name) + '</div>'
+            + '<div class="col-auto" style="color:var(--text-dim);font-size:12px">' + t('drive letter:') + '</div>'
+            + '<div class="col-auto">'
+            + '<input type="text" maxlength="1" class="form-control form-control-sm smb-autofix-letter" '
+            + 'data-share="' + escAttr(sh.share_name) + '" value="' + escAttr((sh.drive_letter || '').toUpperCase()) + '" '
+            + 'style="width:50px;text-align:center;text-transform:uppercase" placeholder="Z">'
+            + (sh.drive_letter ? '<span style="font-size:11px;color:var(--text-dim);margin-left:4px">' + t('(set when the share was added)') + '</span>' : '')
+            + '</div></div>'
+        ).join('');
+    });
+}
+
+function generateSmbAutofix() {
+    const ip = window.WL_LAN_IP;
+    if (!ip) { showToast(t("Could not detect WakeLab's IP"), 'err'); return; }
+
+    const pairs = [];
+    document.querySelectorAll('.smb-autofix-letter').forEach(inp => {
+        const letter = (inp.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+        if (letter) pairs.push({ letter: letter, share: inp.dataset.share });
+    });
+    if (!pairs.length) { showToast(t('Set at least one drive letter'), 'err'); return; }
+
+    let script = '$drives = @{\n';
+    pairs.forEach(p => {
+        script += '    "' + p.letter + '" = "\\\\' + ip + '\\' + p.share + '"\n';
+    });
+    script += '}\n';
+    script += 'foreach ($letter in $drives.Keys) {\n';
+    script += '    $target = $drives[$letter]\n';
+    script += '    $ok = Test-Path "$letter' + '`' + ':\\" -ErrorAction SilentlyContinue\n';
+    script += '    if (-not $ok) {\n';
+    script += '        net use "$letter' + '`' + ':" /delete /y 2>$null | Out-Null\n';
+    script += '        net use "$letter' + '`' + ':" $target /persistent:yes 2>$null | Out-Null\n';
+    script += '    }\n';
+    script += '}\n';
+
+    const taskCmd =
+        '$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument \'-WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\\Scripts\\wakelab-fix-drives.ps1"\'\n\n'
+        + '$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration ([TimeSpan]::MaxValue)\n'
+        + '$trigger2 = New-ScheduledTaskTrigger -AtLogOn\n\n'
+        + 'Register-ScheduledTask -TaskName "WakeLab - reparar unidades" -Action $action -Trigger @($trigger, $trigger2) -RunLevel Limited -Force';
+
+    document.getElementById('smb-autofix-script').textContent = script;
+    document.getElementById('smb-autofix-task').textContent   = taskCmd;
+    document.getElementById('smb-autofix-output').style.display = '';
+}
+
+function copySmbAutofixScript() {
+    const text = document.getElementById('smb-autofix-script')?.textContent || '';
+    const icon = document.getElementById('smb-autofix-script-copy-icon');
+    _clipboardCopy(text,
+        () => { if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); } },
+        () => showToast(t('Error copying'), 'err')
+    );
+}
+
+function copySmbAutofixTask() {
+    const text = document.getElementById('smb-autofix-task')?.textContent || '';
+    const icon = document.getElementById('smb-autofix-task-copy-icon');
+    _clipboardCopy(text,
+        () => { if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); } },
+        () => showToast(t('Error copying'), 'err')
+    );
 }
 
 function reloadSmbTable() {
@@ -1933,6 +2042,14 @@ function reloadSmbTable() {
         if (d.status !== 'success') return;
         window.SMB_DATA = d.data;
         if (_smbDT) { _smbDT.destroy(); _smbDT = null; }
+
+        const emptyState  = document.getElementById('smb-empty-state');
+        const tableCard   = document.getElementById('smb-table-card');
+        const autofixCard = document.getElementById('smb-autofix-card');
+        if (emptyState)  emptyState.style.display  = d.data.length ? 'none' : '';
+        if (tableCard)   tableCard.style.display   = d.data.length ? '' : 'none';
+        if (autofixCard) autofixCard.style.display = d.data.length ? '' : 'none';
+
         const tbody = document.getElementById('smb-tbody');
         if (!tbody) return;
         tbody.innerHTML = d.data.map(sh => {
@@ -1945,7 +2062,7 @@ function reloadSmbTable() {
                 ? `<a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-${sh.server_id}'),'htab-srv-${sh.server_id}')" style="color:var(--blue)">${escHtml(sh.srv_hostname)}</a>`
                 : escHtml(sh.srv_hostname || '—');
             return `<tr id="smb-row-${sh.id}">
-                <td class="fw-medium" style="font-family:monospace">\\\\&lt;ip&gt;\\${escHtml(sh.share_name)}</td>
+                <td class="fw-medium" style="font-family:monospace">\\\\<span class="smb-ip-display">—</span>\\${escHtml(sh.share_name)}</td>
                 <td>${srvCell}</td>
                 <td>${launchers}</td>
                 <td>${parseInt(sh.boot_timeout_sec)}s</td>
@@ -1955,14 +2072,17 @@ function reloadSmbTable() {
                         onchange="toggleSmbShare(${sh.id}, this.checked)">
                 </div></td>
                 <td>
-                    <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit share"
+                    <button class="btn btn-outline-secondary btn-sm py-0 px-2" title="${t('Edit share')}"
                         onclick='openSmbModal(${escAttr(JSON.stringify(sh))})'><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete share"
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="${t('Delete share')}"
                         onclick="confirmDeleteSmbShare(${sh.id}, '${escAttr(sh.share_name)}')"><i class="bi bi-trash"></i></button>
                 </td>
             </tr>`;
         }).join('');
         initSmbDT();
+        applySmbIpDisplay();
+        loadSmbCredentials();
+        renderSmbAutofixRows();
     });
 }
 
@@ -2049,12 +2169,12 @@ function copyWpToken() {
     const icon = document.getElementById('wp-token-copy-icon');
     _clipboardCopy(text,
         () => { if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); } },
-        () => showToast('Error copying', 'err')
+        () => showToast(t('Error copying'), 'err')
     );
 }
 
 async function regenerateWpToken() {
-    if (!confirm('Regenerate the token? You will need to update the NPM block in all your Proxy Hosts.')) return;
+    if (!confirm(t('Regenerate the token? You will need to update the NPM block in all your Proxy Hosts.'))) return;
     const r = await fetch('php/api.php', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ action: 'regenerate_wake_proxy_token' }) }).then(r => r.json());
     if (r.status === 'success') {
@@ -2066,9 +2186,9 @@ async function regenerateWpToken() {
             /X-Wake-Proxy-Token "[^"]*"/,
             `X-Wake-Proxy-Token "${secret}"`
         );
-        showToast('Token regenerated — update NPM in all Proxy Hosts', 'warn');
+        showToast(t('Token regenerated — update NPM in all Proxy Hosts'), 'warn');
     } else {
-        showToast('Error: ' + r.message, 'err');
+        showToast(t('Error:') + ' ' + r.message, 'err');
     }
 }
 
@@ -2077,7 +2197,7 @@ function copyNpmBlock() {
     const icon = document.getElementById('npm-copy-icon');
     _clipboardCopy(text,
         () => { if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); } },
-        () => showToast('Error copying', 'err')
+        () => showToast(t('Error copying'), 'err')
     );
 }
 
@@ -2086,10 +2206,10 @@ function copySshPubkey() {
     const icon = document.getElementById('ssh-copy-icon');
     _clipboardCopy(_sshPubkey,
         () => {
-            showToast('Key copied to clipboard', 'ok');
+            showToast(t('Key copied to clipboard'), 'ok');
             if (icon) { icon.className = 'bi bi-check-lg'; setTimeout(() => icon.className = 'bi bi-copy', 2000); }
         },
-        () => showToast('Error copying', 'err')
+        () => showToast(t('Error copying'), 'err')
     );
 }
 
@@ -2099,7 +2219,7 @@ function authorizeSSHKey(srvId) {
     const pass = document.getElementById('auth_pass_' + srvId)?.value || '';
     const res  = document.getElementById('auth-result-' + srvId);
 
-    if (res) res.innerHTML = '<span style="color:#8b949e">Connecting...</span>';
+    if (res) res.innerHTML = '<span style="color:#8b949e">' + t('Connecting...') + '</span>';
 
     fetch('php/api.php', {
         method: 'POST',
@@ -2125,11 +2245,11 @@ function authorizeSSHKey(srvId) {
                     '</div>';
             }
         } else {
-            if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + escHtml(d.message || 'Error') + '</span>';
+            if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + escHtml(d.message || t('Error')) + '</span>';
         }
     })
     .catch(() => {
-        if (res) res.innerHTML = '<span style="color:#f85149">✗ Network error</span>';
+        if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + t('Network error') + '</span>';
     });
 }
 
@@ -2138,7 +2258,7 @@ function testAndMarkSshKey(srvId) {
     const user = document.getElementById('auth_user_' + srvId)?.value?.trim() || 'Administrator';
     const port = parseInt(document.getElementById('auth_port_' + srvId)?.value) || 22;
     const res  = document.getElementById('auth-result-' + srvId);
-    if (res) res.innerHTML = '<span style="color:#8b949e">Testing SSH connection…</span>';
+    if (res) res.innerHTML = '<span style="color:#8b949e">' + t('Testing SSH connection…') + '</span>';
 
     fetch('php/api.php', {
         method: 'POST',
@@ -2148,7 +2268,7 @@ function testAndMarkSshKey(srvId) {
     .then(r => r.json())
     .then(d => {
         if (d.status !== 'success' || !d.data?.ok) {
-            if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + escHtml(d.data?.detail || d.message || 'Connection failed') + '</span>';
+            if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + escHtml(d.data?.detail || d.message || t('Connection failed')) + '</span>';
             return;
         }
         return fetch('php/api.php', {
@@ -2160,11 +2280,11 @@ function testAndMarkSshKey(srvId) {
             const badge   = document.getElementById('ssh-authorized-' + srvId);
             if (section) section.style.display = 'none';
             if (badge)   badge.style.display   = '';
-            showToast('SSH key authorized ✓', 'ok');
+            showToast(t('SSH key authorized ✓'), 'ok');
         });
     })
     .catch(() => {
-        if (res) res.innerHTML = '<span style="color:#f85149">✗ Network error</span>';
+        if (res) res.innerHTML = '<span style="color:#f85149">✗ ' + t('Network error') + '</span>';
     });
 }
 
@@ -2244,7 +2364,7 @@ function _obRenderAccessStep() {
         const istn = tnTypes.includes(_ob.type);
         document.getElementById('ob-user-row').style.display = istn ? 'none' : '';
         document.getElementById('ob-tid-row').style.display  = istn ? 'none' : '';
-        document.getElementById('ob-secret-label').textContent = istn ? 'API Key' : 'Token Secret';
+        document.getElementById('ob-secret-label').textContent = istn ? t('API Key') : t('Token Secret');
     }
 
     if (needsSsh) {
@@ -2318,7 +2438,7 @@ async function obSave() {
     }
 
     const saveBtn = document.querySelector('#ob-step-3 .ob-btn-primary');
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = t('Saving…'); }
 
     try {
         const r = await fetch('php/api.php', { method: 'POST',
@@ -2329,12 +2449,12 @@ async function obSave() {
             document.getElementById('ob-done-title').textContent = hn + ' added!';
             obGoTo(4);
         } else {
-            alert('Error: ' + (d.message || d.error || 'Unknown error'));
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Save &amp; continue'; }
+            alert(t('Error:') + ' ' + (d.message || d.error || t('Unknown error')));
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>' + t('Save &amp; continue'); }
         }
     } catch(e) {
-        alert('Network error: ' + e.message);
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Save &amp; continue'; }
+        alert(t('Network error:') + ' ' + e.message);
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>' + t('Save &amp; continue'); }
     }
 }
 
@@ -2355,7 +2475,7 @@ async function genKioskToken() {
         body: JSON.stringify({ action: 'update_setting', key: 'kiosk_token', value: token })
     });
     const data = await res.json();
-    if (data.status !== 'success') { showToast('Error guardando token', 'danger'); return; }
+    if (data.status !== 'success') { showToast(t('Error saving token'), 'danger'); return; }
     const inp = document.getElementById('kiosk-token-input');
     if (inp) inp.value = token;
     const urlBase = window.location.origin + window.location.pathname.replace(/\/[^/]*$/, '');
@@ -2373,8 +2493,8 @@ async function genKioskToken() {
             const div = document.createElement('div');
             div.className = 'd-flex gap-2 align-items-center mt-2';
             div.innerHTML = `<code id="kiosk-url-display" style="font-size:10px;color:var(--text-dim);word-break:break-all;flex:1">${url}</code>
-                <button class="btn btn-sm btn-outline-secondary" onclick="copyKioskUrl()" title="Copy URL"><i class="bi bi-copy" id="kiosk-copy-icon"></i></button>
-                <a href="${url}" target="_blank" class="btn btn-sm btn-outline-primary" title="Open rack view"><i class="bi bi-box-arrow-up-right"></i></a>`;
+                <button class="btn btn-sm btn-outline-secondary" onclick="copyKioskUrl()" title="${t('Copy URL')}"><i class="bi bi-copy" id="kiosk-copy-icon"></i></button>
+                <a href="${url}" target="_blank" class="btn btn-sm btn-outline-primary" title="${t('Open rack view')}"><i class="bi bi-box-arrow-up-right"></i></a>`;
             container.appendChild(div);
         }
     }

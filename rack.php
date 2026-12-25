@@ -3,6 +3,7 @@ session_start();
 require 'php/auth.php';
 require 'php/db.php';
 require_once 'php/config.php';
+require 'php/i18n.php';
 
 // ── Auth: token kiosk en URL → validar token; sin token → sesión normal ──
 $kioskToken = trim($_GET['k'] ?? $_GET['kiosk'] ?? '');
@@ -254,7 +255,7 @@ body { display: flex; flex-direction: column; }
     <div class="rk-nav-sep"></div>
     <!-- UPS battery pill -->
     <div class="rk-nav-ups">
-        <span id="rk-ups-pill" class="rk-ups-pill" style="display:none;cursor:pointer" onclick="rkView('ups')" title="UPS battery status">
+        <span id="rk-ups-pill" class="rk-ups-pill" style="display:none;cursor:pointer" onclick="rkView('ups')" title="<?= t('UPS battery status') ?>">
             <i id="rk-ups-icon" class="bi bi-battery-full" style="font-size:13px"></i>
             <strong id="rk-ups-pct">—%</strong>
             <span class="rk-ups-sep"></span>
@@ -268,12 +269,12 @@ body { display: flex; flex-direction: column; }
             <span><span class="dot dot-green"></span><span id="rk-cnt-on">—</span> online</span>
             <span><span class="dot dot-gray"></span><span id="rk-cnt-off">—</span> offline</span>
         </div>
-        <button class="sync-btn" onclick="rkSync(true)" title="Refresh">
+        <button class="sync-btn" onclick="rkSync(true)" title="<?= t('Refresh') ?>">
             <svg id="rk-sync-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px">
                 <path d="M21 12a9 9 0 1 1-6.219-8.56"/><polyline points="21 3 21 9 15 9"/>
             </svg>
         </button>
-        <button class="theme-toggle" onclick="rkToggleTheme()" title="Toggle theme">
+        <button class="theme-toggle" onclick="rkToggleTheme()" title="<?= t('Toggle theme') ?>">
             <i id="rk-theme-icon" class="bi bi-sun-fill"></i>
         </button>
     </div>
@@ -284,16 +285,16 @@ body { display: flex; flex-direction: column; }
 
     <!-- Sidebar -->
     <aside class="rk-sidebar">
-        <button class="rk-sb-btn active" id="rk-sb-dash" onclick="rkView('dash')" title="Servers">
+        <button class="rk-sb-btn active" id="rk-sb-dash" onclick="rkView('dash')" title="<?= t('Servers') ?>">
             <i class="bi bi-speedometer2"></i>
         </button>
-        <button class="rk-sb-btn" id="rk-sb-wp" onclick="rkView('wp')" title="Wake Proxies">
+        <button class="rk-sb-btn" id="rk-sb-wp" onclick="rkView('wp')" title="<?= t('Wake Proxies') ?>">
             <i class="bi bi-diagram-3-fill"></i>
             <?php $wpActive = count(array_filter($wake_proxies, fn($w) => !empty($w['active']))); ?>
             <span class="rk-sb-dot" style="background:<?= $wpActive < count($wake_proxies) ? 'var(--amber)' : 'var(--green)' ?>"></span>
         </button>
         <?php if ($bcPveId ?? ''): ?>
-        <button class="rk-sb-btn" id="rk-sb-ups" onclick="rkView('ups')" title="UPS Battery">
+        <button class="rk-sb-btn" id="rk-sb-ups" onclick="rkView('ups')" title="<?= t('UPS Battery') ?>">
             <i class="bi bi-battery-half"></i>
             <span class="rk-sb-dot" id="rk-ups-sb-dot" style="background:var(--green)"></span>
         </button>
@@ -359,21 +360,21 @@ body { display: flex; flex-direction: column; }
             <div class="srv-btns" id="card-btns-<?= $id ?>">
                 <button class="rack-btn rack-btn-wake rack-only"
                         onclick="event.stopPropagation();rkAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','wol')">
-                    <i class="bi bi-lightning-charge-fill"></i><span>Wake</span>
+                    <i class="bi bi-lightning-charge-fill"></i><span><?= t('Wake') ?></span>
                 </button>
                 <button class="rack-btn rack-btn-reboot rack-only"
                         onclick="event.stopPropagation();rkAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','reboot')">
-                    <i class="bi bi-arrow-clockwise"></i><span>Reboot</span>
+                    <i class="bi bi-arrow-clockwise"></i><span><?= t('Reboot') ?></span>
                 </button>
                 <button class="rack-btn rack-btn-shut rack-only"
                         onclick="event.stopPropagation();rkAction(<?= $id ?>,'<?= htmlspecialchars($srv['hostname'],ENT_QUOTES) ?>','shutdown')">
-                    <i class="bi bi-power"></i><span>Shutdown</span>
+                    <i class="bi bi-power"></i><span><?= t('Shutdown') ?></span>
                 </button>
             </div>
 
             <div class="rack-only rack-toggles" onclick="event.stopPropagation()">
                 <label class="rack-toggle-item">
-                    <span class="rack-toggle-label" style="color:var(--green)"><i class="bi bi-arrow-up-circle"></i> Boot</span>
+                    <span class="rack-toggle-label" style="color:var(--green)"><i class="bi bi-arrow-up-circle"></i> <?= t('Boot') ?></span>
                     <span class="rack-toggle-time"><?= $schBt ?></span>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" <?= $schOn ? 'checked' : '' ?> <?= !$cSch ? 'disabled' : '' ?>
@@ -381,15 +382,15 @@ body { display: flex; flex-direction: column; }
                     </div>
                 </label>
                 <label class="rack-toggle-item">
-                    <span class="rack-toggle-label" style="color:var(--red)"><i class="bi bi-arrow-down-circle"></i> Shut</span>
+                    <span class="rack-toggle-label" style="color:var(--red)"><i class="bi bi-arrow-down-circle"></i> <?= t('Shut') ?></span>
                     <span class="rack-toggle-time"><?= $schSt ?></span>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" <?= $shutOn ? 'checked' : '' ?> <?= !$cSch ? 'disabled' : '' ?>
                                onchange="rkQuickToggle(<?= $id ?>,'shutdown',this.checked)">
                     </div>
                 </label>
-                <label class="rack-toggle-item" <?= $idleBlocked ? 'title="Configure SSH/idle first"' : '' ?>>
-                    <span class="rack-toggle-label" style="color:<?= $idleBlocked ? 'var(--text-dim)' : 'var(--amber)' ?>"><i class="bi bi-moon-stars-fill"></i> Idle</span>
+                <label class="rack-toggle-item" <?= $idleBlocked ? 'title="' . htmlspecialchars(t('Configure SSH/idle first'), ENT_QUOTES) . '"' : '' ?>>
+                    <span class="rack-toggle-label" style="color:<?= $idleBlocked ? 'var(--text-dim)' : 'var(--amber)' ?>"><i class="bi bi-moon-stars-fill"></i> <?= t('Idle') ?></span>
                     <span class="rack-toggle-time">&nbsp;</span>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" <?= $idlOn ? 'checked' : '' ?> <?= $idleBlocked ? 'disabled' : '' ?>
@@ -407,11 +408,11 @@ body { display: flex; flex-direction: column; }
         <!-- View: wake proxies -->
         <div id="rk-view-wp" style="display:none">
             <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap">
-                <span style="font-size:13px;font-weight:600"><i class="bi bi-diagram-3-fill me-2" style="color:var(--blue)"></i>Wake Proxies</span>
+                <span style="font-size:13px;font-weight:600"><i class="bi bi-diagram-3-fill me-2" style="color:var(--blue)"></i><?= t('Wake Proxies') ?></span>
                 <span style="font-size:11px;color:var(--text-dim)">
-                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:3px"></span><span id="rk-wp-cnt-on">—</span> online &nbsp;
-                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:3px"></span><span id="rk-wp-cnt-off">—</span> offline &nbsp;
-                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text-dim);margin-right:3px"></span><span id="rk-wp-cnt-in">—</span> inactive
+                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:3px"></span><span id="rk-wp-cnt-on">—</span> <?= t('online') ?> &nbsp;
+                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:3px"></span><span id="rk-wp-cnt-off">—</span> <?= t('offline') ?> &nbsp;
+                    <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text-dim);margin-right:3px"></span><span id="rk-wp-cnt-in">—</span> <?= t('inactive') ?>
                 </span>
             </div>
             <div class="rk-wp-grid">
@@ -427,12 +428,12 @@ body { display: flex; flex-direction: column; }
                     </div>
                 </div>
                 <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;<?= $wp['active'] ? 'background:var(--green-bg);color:var(--green)' : 'background:var(--bg-deep);color:var(--text-dim);border:1px solid var(--border-sub)' ?>">
-                    <?= $wp['active'] ? 'active' : 'inactive' ?>
+                    <?= $wp['active'] ? t('active') : t('inactive') ?>
                 </span>
             </div>
             <?php endforeach; ?>
             <?php if (empty($wake_proxies)): ?>
-                <div style="padding:40px;text-align:center;color:var(--text-dim);font-size:12px">No wake proxies configured</div>
+                <div style="padding:40px;text-align:center;color:var(--text-dim);font-size:12px"><?= t('No wake proxies configured') ?></div>
             <?php endif; ?>
             </div>
         </div><!-- /#rk-view-wp -->
@@ -441,9 +442,9 @@ body { display: flex; flex-direction: column; }
         <?php if ($bcPveId ?? ''): ?>
         <div id="rk-view-ups" style="display:none;max-width:480px;margin:0 auto">
             <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
-                <span style="font-size:13px;font-weight:600"><i class="bi bi-battery-half me-2" style="color:var(--amber)"></i>UPS Battery</span>
+                <span style="font-size:13px;font-weight:600"><i class="bi bi-battery-half me-2" style="color:var(--amber)"></i><?= t('UPS Battery') ?></span>
                 <button onclick="rkFetchBattery()" style="background:none;border:1px solid var(--border);border-radius:var(--radius);padding:3px 10px;font-size:11px;color:var(--text-muted);cursor:pointer">
-                    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    <i class="bi bi-arrow-clockwise me-1"></i><?= t('Refresh') ?>
                 </button>
                 <span id="rk-ups-updated" style="font-size:10px;color:var(--text-dim);margin-left:auto"></span>
             </div>
@@ -451,13 +452,13 @@ body { display: flex; flex-direction: column; }
             <!-- Battery widget -->
             <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:20px 24px;margin-bottom:16px">
                 <div id="rk-bat-widget" style="min-height:80px">
-                    <span style="color:var(--text-dim);font-size:12px">Loading…</span>
+                    <span style="color:var(--text-dim);font-size:12px"><?= t('Loading…') ?></span>
                 </div>
             </div>
 
             <!-- Last event -->
             <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:16px 20px">
-                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);margin-bottom:10px">Last Event</div>
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim);margin-bottom:10px"><?= t('Last Event') ?></div>
                 <div id="rk-bat-lastevent" style="font-size:12px;color:var(--text-dim)">—</div>
             </div>
         </div>
@@ -478,7 +479,7 @@ body { display: flex; flex-direction: column; }
                 <div id="rk-modal-msg" style="font-size:17px;font-weight:600;margin-bottom:6px"></div>
                 <div id="rk-modal-sub" style="font-size:12px;color:var(--text-dim);margin-bottom:24px"></div>
                 <div class="d-flex gap-3 justify-content-center">
-                    <button class="btn btn-outline-secondary" style="min-width:90px;border-radius:8px" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-outline-secondary" style="min-width:90px;border-radius:8px" data-bs-dismiss="modal"><?= t('Cancel') ?></button>
                     <button class="btn" id="rk-modal-ok" style="min-width:110px;border-radius:8px;font-weight:600"></button>
                 </div>
             </div>

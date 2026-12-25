@@ -15,6 +15,8 @@
  *       'url'   => './',
  *   ], 'server_up');
  */
+require_once __DIR__ . '/i18n.php'; // para t() — ninguno de los callers (api.php, schedule-runner.php, webhook.php) lo carga
+
 class WakeNotify
 {
     private const EVT_KEYS = ['server_down', 'server_up', 'schedule', 'idle', 'error', 'guest_unknown', 'wake_timeout', 'ups'];
@@ -150,6 +152,9 @@ class WakeNotify
 
         $raw = self::setting($pdo, "tpl_{$event}", '');
         if ($raw === '') return '';
+        // Si es el default en inglés sin tocar, t() lo traduce; si el usuario ya
+        // lo personalizó, no matchea ninguna clave del diccionario y queda igual.
+        $raw = t($raw);
         $variants = array_values(array_filter(array_map('trim', explode("\n---\n", $raw))));
         if (empty($variants)) return '';
         return self::fillTemplate($variants[array_rand($variants)], $payload);

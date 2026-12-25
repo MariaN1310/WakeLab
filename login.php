@@ -1,6 +1,8 @@
 <?php
 session_start();
 require 'php/auth.php';
+require 'php/db.php';
+require 'php/i18n.php';
 
 if (tryRestoreSession()) {
 	header('Location: index.php');
@@ -34,7 +36,7 @@ function checkRateLimit(): ?string {
 	}
 	if ($data['blocked_until'] > $now) {
 		$wait = ceil(($data['blocked_until'] - $now) / 60);
-		return "Too many failed attempts. Try again in {$wait} min.";
+		return sprintf(t('Too many failed attempts. Try again in %d min.'), $wait);
 	}
 	if ($now - $data['window_start'] > 600) {
 		$data = ['count' => 0, 'window_start' => $now, 'blocked_until' => 0];
@@ -91,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			}
 		}
 		recordFailedAttempt();
-		$error = 'Incorrect username and/or password';
+		$error = t('Incorrect username and/or password');
 	}
 }
 
@@ -102,7 +104,7 @@ $csrf = csrfToken();
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>WakeLab — Sign In</title>
+	<title>WakeLab — <?= t('Sign In') ?></title>
 	<script>if(localStorage.getItem('theme')==='light')document.documentElement.classList.add('light');</script>
 	<link rel="icon" type="image/png" href="favicon.ico">
 	<link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css">
@@ -118,7 +120,7 @@ $csrf = csrfToken();
 			<img src="assets/icons/web-app-manifest-192x192.png" alt="WakeLab">
 			<div class="brand">Wake<span>Lab</span></div>
 		</div>
-		<h1 class="auth-title">Sign In</h1>
+		<h1 class="auth-title"><?= t('Sign In') ?></h1>
 
 		<?php if ($error): ?>
 		<div class="auth-error"><?= htmlspecialchars($error) ?></div>
@@ -128,16 +130,16 @@ $csrf = csrfToken();
 			<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 
 			<div class="mb-3">
-				<label class="form-label" for="lg_usuario">Username</label>
+				<label class="form-label" for="lg_usuario"><?= t('Username') ?></label>
 				<div class="input-group">
 					<span class="input-group-text"><i class="bi bi-person"></i></span>
 					<input type="text" class="form-control" id="lg_usuario" name="usuario"
-					       placeholder="username" required autofocus autocomplete="username">
+					       placeholder="<?= t('username') ?>" required autofocus autocomplete="username">
 				</div>
 			</div>
 
 			<div class="mb-4">
-				<label class="form-label" for="lg_password">Password</label>
+				<label class="form-label" for="lg_password"><?= t('Password') ?></label>
 				<div class="input-group">
 					<span class="input-group-text"><i class="bi bi-lock"></i></span>
 					<input type="password" class="form-control" id="lg_password" name="contrasena"
@@ -146,11 +148,11 @@ $csrf = csrfToken();
 				</div>
 			</div>
 
-			<button type="submit" class="btn btn-primary w-100">Sign In</button>
+			<button type="submit" class="btn btn-primary w-100"><?= t('Sign In') ?></button>
 		</form>
 
 		<div class="auth-footer">
-			<a href="forgot_password.php">Forgot your password?</a>
+			<a href="forgot_password.php"><?= t('Forgot your password?') ?></a>
 		</div>
 	</div>
 

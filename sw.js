@@ -2,7 +2,7 @@
 // Minimal SW — enables PWA installability.
 // Network-first for all requests (homelab needs live data).
 
-const CACHE = 'wakelab-v1';
+const CACHE = 'wakelab-v2';
 
 const PRECACHE = [
     './',
@@ -68,7 +68,7 @@ self.addEventListener('fetch', e => {
     if (e.request.url.includes('/php/')) return;
 
     e.respondWith(
-        fetch(e.request)
+        fetch(e.request, { cache: 'reload' }) // bypass the browser's own HTTP cache, not just the SW's — "network-first" must mean actually fresh
             .then(resp => {
                 const clone = resp.clone();
                 caches.open(CACHE).then(c => c.put(e.request, clone));

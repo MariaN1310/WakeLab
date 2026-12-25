@@ -16,6 +16,7 @@ require_once __DIR__ . '/pve.php';
 require_once __DIR__ . '/pbs.php';
 require_once __DIR__ . '/truenas.php';
 require_once __DIR__ . '/omv.php';
+require_once __DIR__ . '/i18n.php';
 header('Content-Type: application/json');
 
 $data   = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -622,15 +623,15 @@ case 'get_status':
 			'depends_on_server_id'  => $srv['depends_on_server_id'] ? intval($srv['depends_on_server_id']) : null,
 		];
 
-		// Cachear disco real para Wake-on-SMB (dfree command sirve esto mientras el server duerme)
-		if ($status === 'online' && isset($stats['disk_total']) && $stats['disk_total'] > 0) {
-			try {
-				$pdo->prepare(
-					"UPDATE smb_shares SET disk_total_bytes=?, disk_used_bytes=?, disk_updated_at=datetime('now')
-					 WHERE server_id=?"
-				)->execute([(int)$stats['disk_total'], (int)($stats['disk'] ?? 0), $srvId]);
-			} catch (Throwable) {}
-		}
+		// Si este server tiene algún share de Wake-on-SMB, resincronizar ahora que
+		// ya sabemos si está online o no — así el share pasa a redirect directo
+		// (o vuelve al launcher) apenas el dashboard detecta el cambio, sin
+		// esperar a que alguien abra el share para que smb-preexec.php lo note.
+		try {
+			$hasSmb = $pdo->prepare("SELECT 1 FROM smb_shares WHERE server_id=? AND enabled=1 LIMIT 1");
+			$hasSmb->execute([$srvId]);
+			if ($hasSmb->fetchColumn()) syncSmbShares();
+		} catch (Throwable) {}
 	}
 
 	// Batch UPDATE last_seen para todos los servidores online (1 query en vez de N)
@@ -790,7 +791,7 @@ case 'update_setting':
 	            'ai_use_emojis','ai_highlight','ai_tone','ai_no_repeat','ai_extra_context','ai_language',
 	            'wake_proxy_splash_mode','wake_proxy_max_retries',
 		            'wp_wake_delay_sec','wp_local_only','wp_allowed_ranges','wp_blocked_ips','wp_block_bots','wp_blocked_ua',
-		            'ups_webhook_token','ups_shutdown_delay_sec','ups_poll_interval_sec',
+		            'ups_webhook_token','ups_shutdown_delay_sec','ups_wake_stabilize_sec','ups_poll_interval_sec',
 		            'nut_last_pve_id','nut_last_vmid','nut_last_ups_name',
             'kiosk_token'];
 	if (!in_array($key, $allowed)) {
@@ -1751,8 +1752,10 @@ case 'set_idle_active':
 
 // ─────────────────────────────────────────────────────────────
 case 'update_schedule':
-	// Convert times from display TZ → server TZ before saving
-	$displayTzSch = trim($data['display_tz'] ?? '');
+	// Convert times from display TZ → server TZ before saving.
+	// La TZ de visualización se lee de settings (DB), nunca del cliente: localStorage
+	// puede estar vacío en otro navegador/dispositivo aunque la DB ya tenga timezone_display.
+	$displayTzSch = trim((string)getSetting($pdo, 'timezone_display', ''));
 	$serverTzSch  = (function() use ($pdo): string {
 		$r = $pdo->prepare("SELECT `value` FROM settings WHERE `key`='timezone'");
 		$r->execute(); return (string)($r->fetchColumn() ?: '');
@@ -2322,7 +2325,8 @@ case 'guest_action':
 
 // ─────────────────────────────────────────────────────────────
 case 'update_guest_schedule':
-	$gsDtz = trim($data['display_tz'] ?? '');
+	// TZ de visualización desde DB, no del cliente (mismo motivo que update_schedule).
+	$gsDtz = trim((string)getSetting($pdo, 'timezone_display', ''));
 	$gsStored = (string)(getSetting($pdo, 'timezone', ''));
 	$gsConvert = function(string $t) use ($gsDtz, $gsStored): string {
 		if (!$gsDtz || !$gsStored || $gsDtz === $gsStored) return $t;
@@ -2355,7 +2359,7 @@ case 'get_guest_schedule':
 	$stmt->execute([intval($data['server_id'] ?? 0), intval($data['vmid'] ?? 0)]);
 	$gsRow = $stmt->fetch() ?: null;
 	if ($gsRow) {
-		$gsDtzGet = trim($data['display_tz'] ?? '');
+		$gsDtzGet = trim((string)getSetting($pdo, 'timezone_display', ''));
 		$gsStoredGet = (string)(getSetting($pdo, 'timezone', ''));
 		if ($gsDtzGet && $gsStoredGet && $gsDtzGet !== $gsStoredGet) {
 			$gsConvGet = function(string $t) use ($gsStoredGet, $gsDtzGet): string {
@@ -2385,7 +2389,7 @@ case 'get_guest_data':
 	// Batch: schedule + idle + meta in a single call
 	$gSrvId = intval($data['server_id'] ?? 0);
 	$gVmid  = intval($data['vmid'] ?? 0);
-	$gDtz   = trim($data['display_tz'] ?? '');
+	$gDtz   = trim((string)getSetting($pdo, 'timezone_display', ''));
 
 	$schStmt = $pdo->prepare("SELECT boot_time, shutdown_time, boot_active, shutdown_active FROM guest_schedules WHERE server_id=? AND vmid=?");
 	$schStmt->execute([$gSrvId, $gVmid]);
@@ -2702,7 +2706,7 @@ case 'get_templates':
 	$st->execute($keys);
 	$rows = array_column($st->fetchAll(), 'value', 'key');
 	$tpls = [];
-	foreach ($evts as $e) $tpls[$e] = $rows["tpl_{$e}"] ?? '';
+	foreach ($evts as $e) $tpls[$e] = t($rows["tpl_{$e}"] ?? '');
 	echo ok($tpls);
 	break;
 
@@ -2727,7 +2731,7 @@ case 'reset_templates':
 	foreach ($defaults->fetchAll() as $row) {
 		$evt = substr($row['key'], strlen('tpl_default_'));
 		$ins->execute(["tpl_{$evt}", $row['value']]);
-		$tpls[$evt] = $row['value'];
+		$tpls[$evt] = t($row['value']);
 	}
 	echo ok($tpls, 'Templates restored');
 	break;
@@ -3679,6 +3683,25 @@ case 'delete_wake_proxy':
 // ─────────────────────────────────────────────────────────────
 // WAKE-ON-SMB
 // ─────────────────────────────────────────────────────────────
+case 'set_lang':
+	$lang = ($data['lang'] ?? '') === 'en' ? 'en' : 'es';
+	$pdo->prepare(
+		"INSERT INTO settings (`key`,`value`,`description`) VALUES ('lang',?,'Dashboard UI language (es/en)')
+		 ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`"
+	)->execute([$lang]);
+	echo ok(['lang' => $lang]);
+	break;
+
+// ─────────────────────────────────────────────────────────────
+case 'get_smb_credentials':
+	// Credencial fija para el usuario "wakelab" en Samba — no protege nada
+	// sensible (el share solo tiene scripts de lanzamiento), existe solo para
+	// que Windows 11 24H2+ pueda firmar la sesión (ver php/smb-sync.php).
+	// Vacío hasta que se cree el primer share (recién ahí smb-sync.php la genera).
+	echo ok(['user' => 'wakelab', 'password' => getSetting($pdo, 'smb_guest_pass', '')]);
+	break;
+
+// ─────────────────────────────────────────────────────────────
 case 'get_smb_shares':
 	$rows = $pdo->query(
 		"SELECT ss.*, s.hostname AS srv_hostname, s.ip AS srv_ip, s.hypervisor_type AS srv_type
@@ -3704,11 +3727,13 @@ case 'add_smb_share':
 	if (!in_array($srvType, SMB_ELIGIBLE_SERVER_TYPES, true)) {
 		echo err('Wake-on-SMB no está disponible para este tipo de servidor'); break;
 	}
+	$driveLetter = strtoupper(trim($data['drive_letter'] ?? ''));
+	$driveLetter = preg_match('/^[A-Z]$/', $driveLetter) ? $driveLetter : null;
 	try {
 		$pdo->prepare(
 			"INSERT INTO smb_shares
-			 (server_id, share_name, enabled, os_windows, os_mac, os_linux, boot_timeout_sec)
-			 VALUES (?,?,?,?,?,?,?)"
+			 (server_id, share_name, enabled, os_windows, os_mac, os_linux, boot_timeout_sec, drive_letter)
+			 VALUES (?,?,?,?,?,?,?,?)"
 		)->execute([
 			$srvId, $name,
 			isset($data['enabled']) ? intval($data['enabled']) : 1,
@@ -3716,6 +3741,7 @@ case 'add_smb_share':
 			isset($data['os_mac'])     ? intval($data['os_mac'])     : 0,
 			isset($data['os_linux'])   ? intval($data['os_linux'])   : 0,
 			max(60, intval($data['boot_timeout_sec'] ?? 1200)),
+			$driveLetter,
 		]);
 	} catch (Throwable $e) {
 		echo err(str_contains($e->getMessage(), 'UNIQUE') ? 'Ya existe un share con ese nombre' : 'Error creando el share');
@@ -3739,10 +3765,12 @@ case 'update_smb_share':
 	$cur->execute([$id]);
 	$srvId = $cur->fetchColumn();
 	if (!$srvId) { echo err('Share not found'); break; }
+	$driveLetter = strtoupper(trim($data['drive_letter'] ?? ''));
+	$driveLetter = preg_match('/^[A-Z]$/', $driveLetter) ? $driveLetter : null;
 	try {
 		$pdo->prepare(
 			"UPDATE smb_shares SET
-			 share_name=?, enabled=?, os_windows=?, os_mac=?, os_linux=?, boot_timeout_sec=?
+			 share_name=?, enabled=?, os_windows=?, os_mac=?, os_linux=?, boot_timeout_sec=?, drive_letter=?
 			 WHERE id=?"
 		)->execute([
 			$name,
@@ -3751,6 +3779,7 @@ case 'update_smb_share':
 			isset($data['os_mac'])     ? intval($data['os_mac'])     : 0,
 			isset($data['os_linux'])   ? intval($data['os_linux'])   : 0,
 			max(60, intval($data['boot_timeout_sec'] ?? 1200)),
+			$driveLetter,
 			$id,
 		]);
 	} catch (Throwable $e) {

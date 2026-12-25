@@ -227,6 +227,23 @@ function pingHost(string $ip): bool {
 	return false;
 }
 
+// Despierta un server de la cola UPS: VM/LXC Proxmox -> API; si no, WoL por MAC.
+function wakeServer(PDO $pdo, array $entry): bool {
+	$vmid     = intval($entry['proxmox_vmid']      ?? 0);
+	$pveSrvId = intval($entry['proxmox_server_id'] ?? 0);
+	if ($vmid && $pveSrvId) {
+		$pve = makePVEClient($pdo, $pveSrvId);
+		return $pve ? $pve->startGuest($vmid) : false;
+	}
+	$macs = array_values(array_filter(
+		array_map(fn($m) => str_replace([':', '-'], '', trim($m)), explode(',', $entry['mac'] ?? '')),
+		fn($m) => strlen($m) === 12
+	));
+	$ok = false;
+	foreach ($macs as $m) { if (sendWOL($m)) $ok = true; }
+	return $ok;
+}
+
 function makePVEClient(PDO $pdo, int $serverId): ?PVEClient {
 	$tok = $pdo->prepare("SELECT * FROM api_tokens WHERE server_id = ?");
 	$tok->execute([$serverId]);
@@ -706,11 +723,16 @@ if (!empty($wolPending)) {
     foreach ($wolPending as $entry) {
         $srvId    = intval($entry['id']);
         $hostname = $entry['hostname'] ?? '?';
-        $mac      = $entry['mac']      ?? '';
         $deadline = intval($entry['deadline'] ?? 0);
 
         if ($now > $deadline) {
             logEv($pdo, $srvId, 'warn', "$hostname: UPS WoL retry timeout — server did not come back online");
+            WakeNotify::notifyAll($pdo, [
+                'title' => "🔴 $hostname no arrancó tras el corte de luz",
+                'body'  => "Se mandó Wake-on-LAN repetidas veces después de que volvió la luz, pero el servidor no respondió. Revisalo a mano.",
+                'tag'   => 'ups-wol-timeout-' . $srvId,
+                'url'   => './',
+            ], 'ups', $srvId);
             continue;
         }
 
@@ -723,21 +745,120 @@ if (!empty($wolPending)) {
             continue; // do not re-queue — already online
         }
 
-        // Server still offline — resend WoL
-        $macs = array_values(array_filter(
-            array_map(fn($m) => str_replace([':', '-'], '', trim($m)), explode(',', $mac)),
-            fn($m) => strlen($m) === 12
-        ));
-        $ok = false;
-        foreach ($macs as $m) {
-            if (sendWOL($m)) $ok = true;
-        }
-        logEv($pdo, $srvId, $ok ? 'info' : 'err', "$hostname: UPS WoL retry — " . ($ok ? 'sent' : 'error'));
+        // Server still offline — resend wake (Proxmox API or WoL, see wakeServer())
+        $ok = wakeServer($pdo, $entry);
+        logEv($pdo, $srvId, $ok ? 'info' : 'err', "$hostname: UPS wake retry — " . ($ok ? 'sent' : 'error'));
         $remaining[] = $entry;
     }
 
     $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_wol_pending',?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
         ->execute([json_encode($remaining)]);
+}
+
+// ══════════════════════════════════════════════════════════════
+// UPS — despertar hosts solo después de que la luz esté estable
+// (evita ciclos de wake/apagado si la luz parpadea: ver ups_wake_pending en webhook.php)
+// ══════════════════════════════════════════════════════════════
+try {
+    $wakePendingRaw = getSettingVal($pdo, 'ups_wake_pending', '[]');
+    $wakePending    = json_decode($wakePendingRaw, true) ?: [];
+} catch (Throwable) { $wakePending = []; }
+
+if (!empty($wakePending) && !empty($wakePending['candidates'])) {
+    $stabilizeSec = intval(getSettingVal($pdo, 'ups_wake_stabilize_sec', '120'));
+    $since        = intval($wakePending['since'] ?? 0);
+    $elapsed      = time() - $since;
+
+    if ($upsState !== 'online') {
+        // La luz volvió a cortarse mientras esperábamos — no despertar nada.
+        logEv($pdo, null, 'info', 'UPS wake: power cut again before stabilization — wake cancelled');
+        $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_wake_pending','[]') ON CONFLICT(`key`) DO UPDATE SET `value`='[]'")->execute();
+    } elseif ($elapsed < $stabilizeSec) {
+        logEv($pdo, null, 'info', "UPS wake: waiting for stable power — " . ($stabilizeSec - $elapsed) . "s remaining");
+    } else {
+        $wolRetryList = [];
+        foreach ($wakePending['candidates'] as $wc) {
+            $srvId    = intval($wc['id']);
+            $hostname = $wc['hostname'] ?? '?';
+
+            $srvRow = $pdo->prepare("SELECT ip FROM servers WHERE id=?");
+            $srvRow->execute([$srvId]);
+            $ip = (string)($srvRow->fetchColumn() ?: '');
+
+            if ($ip && pingHost($ip)) {
+                logEv($pdo, $srvId, 'ok', "$hostname: already online — skipping wake");
+                continue;
+            }
+
+            $ok = wakeServer($pdo, $wc);
+            if ($ok) {
+                setPendingAction($pdo, $srvId, 'wake');
+                $wolRetryList[] = $wc + ['deadline' => time() + 600];
+            }
+            logEv($pdo, $srvId, $ok ? 'ok' : 'err',
+                "$hostname: wake sent after stable power (UPS online)" . ($ok ? '' : ' — error'));
+        }
+
+        if (!empty($wolRetryList)) {
+            $existingWol = json_decode(getSettingVal($pdo, 'ups_wol_pending', '[]'), true) ?: [];
+            $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_wol_pending',?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
+                ->execute([json_encode(array_merge($existingWol, $wolRetryList))]);
+        }
+        $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_wake_pending','[]') ON CONFLICT(`key`) DO UPDATE SET `value`='[]'")->execute();
+    }
+}
+
+// ══════════════════════════════════════════════════════════════
+// UPS — vigilar hosts que seguían respondiendo cuando volvió la luz
+// (el apagado del SO puede seguir en curso aunque el ping todavía conteste;
+// no se puede cancelar un apagado ya en curso de forma fiable, así que en
+// vez de asumir "está a salvo" lo vigilamos y lo despertamos solo si se cae)
+// ══════════════════════════════════════════════════════════════
+try {
+    $watchRaw = getSettingVal($pdo, 'ups_watch_shutdown', '[]');
+    $watch    = json_decode($watchRaw, true) ?: [];
+} catch (Throwable) { $watch = []; }
+
+if (!empty($watch)) {
+    $now        = time();
+    $stillWatch = [];
+    $wolRetryList2 = [];
+
+    foreach ($watch as $entry) {
+        $srvId    = intval($entry['id']);
+        $hostname = $entry['hostname'] ?? '?';
+        $deadline = intval($entry['deadline'] ?? 0);
+
+        $srvRow = $pdo->prepare("SELECT ip FROM servers WHERE id=?");
+        $srvRow->execute([$srvId]);
+        $ip = (string)($srvRow->fetchColumn() ?: '');
+
+        if ($ip && pingHost($ip)) {
+            if ($now > $deadline) {
+                logEv($pdo, $srvId, 'ok', "$hostname: survived the UPS shutdown that was in progress — stopped watching");
+                continue; // se salvó, dejar de vigilar
+            }
+            $stillWatch[] = $entry; // sigue arriba, seguir vigilando
+            continue;
+        }
+
+        // Se cayó: el apagado terminó después de que ya había vuelto la luz — despertarlo ya.
+        logEv($pdo, $srvId, 'warn', "$hostname: finished shutting down after power was already back — waking automatically");
+        $ok = wakeServer($pdo, $entry);
+        if ($ok) {
+            setPendingAction($pdo, $srvId, 'wake');
+            $wolRetryList2[] = $entry + ['deadline' => time() + 600];
+        }
+        logEv($pdo, $srvId, $ok ? 'ok' : 'err', "$hostname: auto wake — " . ($ok ? 'sent' : 'error'));
+    }
+
+    if (!empty($wolRetryList2)) {
+        $existingWol = json_decode(getSettingVal($pdo, 'ups_wol_pending', '[]'), true) ?: [];
+        $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_wol_pending',?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
+            ->execute([json_encode(array_merge($existingWol, $wolRetryList2))]);
+    }
+    $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES ('ups_watch_shutdown',?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
+        ->execute([json_encode($stillWatch)]);
 }
 
 ?>
