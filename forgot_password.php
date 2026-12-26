@@ -31,32 +31,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("UPDATE usuarios SET reset_token = ?, reset_expires = ? WHERE id = ?")
                 ->execute([hash('sha256', $token), $expires, $user['id']]);
 
-            $proto   = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-            $base    = $proto . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
-            $script  = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/');
-            $resetUrl = $base . $script . '/reset_password.php?token=' . $token;
-
-            // Enviar email via SMTP configurado en WakeLab
-            try {
-                require_once 'php/db.php'; // DB principal (settings)
-                require_once 'php/lib/SmtpMailer.php';
-
-                // getSetting() vive en php/api.php, que esta página nunca incluye
-                // (tiene su propio enrutamiento/auth, no está pensado para require
-                // desde otro lado) — copia local, mismo patrón que ya usan otros
-                // archivos del proyecto para funciones chicas compartidas.
-                if (!function_exists('getSetting')) {
-                    function getSetting(PDO $pdo, string $key, string $default = ''): string {
-                        try {
-                            $s = $pdo->prepare("SELECT `value` FROM settings WHERE `key` = ?");
-                            $s->execute([$key]);
-                            $row = $s->fetch();
-                            return $row ? wlDecrypt($row['value']) : $default;
-                        } catch (Throwable) {
-                            return $default;
-                        }
+            // La base se arma SIEMPRE desde wakelab_base_url (settings), nunca del header
+            // Host de la request — un Host falsificado podría envenenar el link de reset
+            // que se manda por email (phishing).
+            require_once 'php/db.php';
+            if (!function_exists('getSetting')) {
+                function getSetting(PDO $pdo, string $key, string $default = ''): string {
+                    try {
+                        $s = $pdo->prepare("SELECT `value` FROM settings WHERE `key` = ?");
+                        $s->execute([$key]);
+                        $row = $s->fetch();
+                        return $row ? wlDecrypt($row['value']) : $default;
+                    } catch (Throwable) {
+                        return $default;
                     }
                 }
+            }
+            // Enviar email via SMTP configurado en WakeLab
+            try {
+                $base = rtrim(getSetting($pdo, 'wakelab_base_url', ''), '/');
+                if ($base === '') throw new RuntimeException('wakelab_base_url no configurado');
+                $resetUrl = $base . '/reset_password.php?token=' . $token;
+
+                require_once 'php/lib/SmtpMailer.php';
 
                 $smtpHost   = getSetting($pdo, 'email_smtp_host',   '');
                 $smtpPort   = (int)getSetting($pdo, 'email_smtp_port', '587');
@@ -68,12 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (!$smtpHost) throw new RuntimeException('SMTP no configurado');
 
+                $resetUrlHtml = htmlspecialchars($resetUrl, ENT_QUOTES);
                 $html = "
                 <div style='font-family:sans-serif;max-width:480px;margin:0 auto'>
                   <h2 style='color:#58a6ff'>" . t('Password Reset — WakeLab') . "</h2>
                   <p>" . t('We received a request to reset your password.') . "</p>
                   <p>
-                    <a href='{$resetUrl}' style='display:inline-block;background:#238636;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600'>
+                    <a href='{$resetUrlHtml}' style='display:inline-block;background:#238636;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600'>
                       " . t('Reset password') . "
                     </a>
                   </p>

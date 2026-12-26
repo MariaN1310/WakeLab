@@ -4165,6 +4165,17 @@ case 'import_config': {
 
 		// Servers
 		if (!empty($importData['servers'])) {
+			// Mismo chequeo que add_server/update_server — un backup no es un canal
+			// de confianza: hostname/ip terminan sin escapar en scripts bash que
+			// smb-sync.php genera y que un usuario final ejecuta en su máquina.
+			foreach ($importData['servers'] as $r) {
+				if (!isSafeHost((string)($r['hostname'] ?? ''))) {
+					throw new RuntimeException("Invalid hostname in import: " . ($r['hostname'] ?? ''));
+				}
+				if (($r['ip'] ?? '') !== '' && !isSafeHost((string)$r['ip'])) {
+					throw new RuntimeException("Invalid IP in import: " . $r['ip']);
+				}
+			}
 			$pdo->exec("DELETE FROM servers");
 			$ins = $pdo->prepare("INSERT INTO servers (id,hostname,ip,port,mac,role,hypervisor_type,notes,url,api_enabled,proxmox_server_id,proxmox_vmid,depends_on_server_id,last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 			foreach ($importData['servers'] as $r) {

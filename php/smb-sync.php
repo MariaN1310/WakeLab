@@ -143,11 +143,11 @@ function smbCommandScript(string $ip, string $share, string $hostname, int $time
 		. "while true; do\n"
 		. "  intentos=\$((intentos+1))\n"
 		. "  echo \"  Intento \$intentos de {$maxTries}...\"\n"
-		. "  if ping -c 1 -t 1 {$ip} >/dev/null 2>&1; then\n"
+		. "  if ping -c 1 -t 1 " . escapeshellarg($ip) . " >/dev/null 2>&1; then\n"
 		. "    echo \"\"\n"
 		. "    echo -e \"\\033[1;32m  Listo! Abriendo smb://{$ip}/{$share}...\\033[0m\"\n"
 		. "    sleep 1\n"
-		. "    open \"smb://{$ip}/{$share}\"\n"
+		. "    open " . escapeshellarg("smb://{$ip}/{$share}") . "\n"
 		. "    exit 0\n"
 		. "  fi\n"
 		. "  if [ \$intentos -ge {$maxTries} ]; then\n"
@@ -178,11 +178,11 @@ function smbShScript(string $ip, string $share, string $hostname, int $timeoutSe
 		. "while true; do\n"
 		. "  intentos=\$((intentos+1))\n"
 		. "  echo \"  Intento \$intentos de {$maxTries}...\"\n"
-		. "  if ping -c 1 -W 1 {$ip} >/dev/null 2>&1; then\n"
+		. "  if ping -c 1 -W 1 " . escapeshellarg($ip) . " >/dev/null 2>&1; then\n"
 		. "    echo \"\"\n"
 		. "    echo -e \"\\033[1;32m  Listo! Abriendo smb://{$ip}/{$share}...\\033[0m\"\n"
 		. "    sleep 1\n"
-		. "    xdg-open \"smb://{$ip}/{$share}\" 2>/dev/null || gio open \"smb://{$ip}/{$share}\" 2>/dev/null\n"
+		. "    xdg-open " . escapeshellarg("smb://{$ip}/{$share}") . " 2>/dev/null || gio open " . escapeshellarg("smb://{$ip}/{$share}") . " 2>/dev/null\n"
 		. "    exit 0\n"
 		. "  fi\n"
 		. "  if [ \$intentos -ge {$maxTries} ]; then\n"
@@ -314,7 +314,12 @@ foreach ($shares as $sh) {
 		. "   valid users = " . SMB_FIXED_USER . ", www-data\n"
 		. "   read only = yes\n"
 		. "   browseable = yes\n"
-		. "   root preexec = /usr/local/bin/wakelab-runner.sh /var/www/html/php/smb-preexec.php " . (int)$sh['server_id'] . "\n"
+		// No usa root preexec: el script solo manda ping/WoL/llamadas HTTP y
+		// escribe la DB — nada de eso necesita root, y correrlo como root
+		// convertiría cualquier bug de escritura de archivos en la app (www-data)
+		// en escalada a root vía este preexec. El usuario samba `wakelab` está
+		// en el grupo www-data (ver Dockerfile) para poder escribir wakelab.db.
+		. "   preexec = /usr/local/bin/wakelab-runner.sh /var/www/html/php/smb-preexec.php " . (int)$sh['server_id'] . "\n"
 		. "   dfree command = {$dfreeScript}\n\n";
 }
 
