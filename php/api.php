@@ -4317,18 +4317,16 @@ case 'import_config': {
 			$ins = $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`");
 			foreach ($importData['settings'] as $s) {
 				if (in_array($s['key'], array_keys($existingPreserve))) continue;
+				// wakelab_base_url nunca se importa, exista o no un valor previo en
+				// este server — es específica de esta instalación (manda el dominio
+				// de los links de reset de contraseña) y no hay forma de confirmarla
+				// con el admin durante un import. Que la configure a mano.
+				if ($s['key'] === 'wakelab_base_url') continue;
 				// srv_<id>_ssh_user / ssh_default_user llegan sin escapar al argumento
 				// del target de ssh
 				if ((preg_match('/^srv_\d+_ssh_user$/', $s['key']) || $s['key'] === 'ssh_default_user')
 					&& ($s['value'] ?? '') !== '' && !isSafeSshUser((string)$s['value'])) {
 					throw new RuntimeException("Invalid ssh_user in import: " . $s['key']);
-				}
-				// wakelab_base_url ya se preserva arriba cuando hay un valor existente;
-				// esto cubre el caso de instalación nueva (sin valor previo) importando
-				// un backup — el fix original solo validaba en update_setting.
-				if ($s['key'] === 'wakelab_base_url' && ($s['value'] ?? '') !== ''
-					&& !isSafeBaseUrl((string)$s['value'])) {
-					throw new RuntimeException("Invalid wakelab_base_url in import");
 				}
 				$val = $s['value'] ?? '';
 				// Detect if it was a secret (SSH pass, api key) — re-encrypt
