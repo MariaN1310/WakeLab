@@ -83,11 +83,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mailer->send($fromEmail, $fromName, $email, t('Reset your password — WakeLab'), $html);
 
             } catch (Throwable $e) {
-                // Si el email falla, limpiar el token para no dejar basura
+                // Si el email falla, limpiar el token para no dejar basura.
+                // No distinguir este error en la respuesta: un mensaje distinto
+                // acá (vs. "si el email existe...") revela si la cuenta existe.
                 $pdo->prepare("UPDATE usuarios SET reset_token = NULL, reset_expires = NULL WHERE id = ?")
                     ->execute([$user['id']]);
-                $message = t('Failed to send email. Please check the SMTP settings in WakeLab.');
-                $isError = true;
+                error_log('forgot_password: ' . $e->getMessage());
             }
         }
 

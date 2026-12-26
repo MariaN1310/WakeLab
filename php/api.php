@@ -362,6 +362,40 @@ function isSafePath(string $path): bool {
 	return (bool)preg_match('/^[a-zA-Z0-9._\/-]+$/', $path);
 }
 
+// Valida wakelab_base_url: termina en un script bash que corre como root
+// (generate_idle_script, escapeshellarg() ahí también como defensa en
+// profundidad) — además del esquema/host, el path no puede traer comillas,
+// $, backticks ni espacios.
+function isSafeBaseUrl(string $url): bool {
+	if (strlen($url) > 2000) return false;
+	// parse_url() no valida el charset del host (deja pasar backticks, $(), etc.
+	// como "reg-name" válido) — matchear la URL entera contra un allowlist
+	// explícito antes de confiar en parse_url() para el resto de los chequeos.
+	if (!preg_match('#\Ahttps?://(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?(?:/[A-Za-z0-9._~/%-]*)?\z#', $url)) {
+		return false;
+	}
+	$p = parse_url($url);
+	return is_array($p) && isset($p['scheme'], $p['host'])
+		&& !isset($p['user']) && !isset($p['pass']) && !isset($p['query']) && !isset($p['fragment']);
+}
+
+// Valida nombre de usuario SSH importado/guardado — termina en el target
+// de ssh (escapeshellarg) y a veces en un path; no puede empezar con "-"
+// (se leería como una opción de ssh en vez de un usuario).
+function isSafeSshUser(string $user): bool {
+	return (bool)preg_match('/^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/', $user);
+}
+
+// Usa el valor solo si pasa isSafeSshUser(); si no, cae al default. Para leer
+// ssh_user/ssh_default_user en sitios con filas guardadas antes de que
+// existiera esta validación — un "-oProxyCommand=..." ya guardado seguiría
+// siendo una sola palabra de shell (escapeshellarg no evita que ssh la lea
+// como opción, solo que rompa comillas).
+function sshUserOrDefault(string $raw, string $default): string {
+	$raw = trim($raw);
+	return ($raw !== '' && isSafeSshUser($raw)) ? $raw : $default;
+}
+
 // #13 — Resuelve credenciales SSH: per-server primero, cae a global defaults
 function pushSSHKey(string $ip, string $user, string $pass, int $port = 22): ?string {
 	$pubFile = '/var/www/.ssh/id_ed25519.pub';
@@ -387,10 +421,10 @@ function resolveSSHCreds(PDO $pdo, int $srvId): array {
 	$st = $pdo->prepare("SELECT `key`,`value` FROM settings WHERE `key` IN (?,?,?)");
 	$st->execute(["srv_{$srvId}_ssh_user", "srv_{$srvId}_ssh_pass", "srv_{$srvId}_ssh_port"]);
 	$cfg = array_map('wlDecrypt', array_column($st->fetchAll(), 'value', 'key'));
-	$defUser = getSetting($pdo, 'ssh_default_user', 'root');
+	$defUser = sshUserOrDefault(getSetting($pdo, 'ssh_default_user', 'root'), 'root');
 	$defPort = intval(getSetting($pdo, 'ssh_default_port', '22')) ?: 22;
 	return [
-		'user' => ($cfg["srv_{$srvId}_ssh_user"] ?? '') ?: $defUser,
+		'user' => sshUserOrDefault($cfg["srv_{$srvId}_ssh_user"] ?? '', $defUser),
 		'pass' => $cfg["srv_{$srvId}_ssh_pass"] ?? '',
 		'port' => isset($cfg["srv_{$srvId}_ssh_port"]) && $cfg["srv_{$srvId}_ssh_port"]
 		          ? (intval($cfg["srv_{$srvId}_ssh_port"]) ?: $defPort) : $defPort,
@@ -802,9 +836,20 @@ case 'update_setting':
 		echo err('kiosk_token must be at least 8 characters');
 		break;
 	}
+	if ($key === 'ssh_default_user' && $value !== '' && !isSafeSshUser($value)) {
+		echo err('Invalid ssh_default_user');
+		break;
+	}
 	if ($key === 'ups_webhook_token' && $value !== '' && strlen($value) < 16) {
 		echo err('ups_webhook_token must be at least 16 characters');
 		break;
+	}
+	if ($key === 'wakelab_base_url' && $value !== '') {
+		if (!isSafeBaseUrl($value)) {
+			echo err('wakelab_base_url must be an absolute http(s) URL with no credentials, query, fragment or special characters in the path');
+			break;
+		}
+		$value = rtrim($value, '/');
 	}
 	$stored = ($key === 'ai_api_key' && $value !== '') ? wlEncrypt($value) : $value;
 	$pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
@@ -1033,6 +1078,7 @@ case 'save_truenas_ssh':
 	if ($sshPort < 1 || $sshPort > 65535) $sshPort = 22;
 
 	if (!$srvId) { echo err('server_id required'); break; }
+	if ($sshUser !== '' && !isSafeSshUser($sshUser)) { echo err('Invalid ssh_user'); break; }
 
 	$pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")
 		->execute(["srv_{$srvId}_ssh_user", $sshUser]);
@@ -1098,7 +1144,8 @@ case 'check_ssh_key':
 	// Resolve credentials
 	$isPC    = in_array($srvType, ['windows', 'linux']);
 	$defaultUser = $srvType === 'windows' ? 'Administrator' : 'root';
-	$sshUser = $data['ssh_user'] ?? $defaultUser;
+	$sshUser = (string)($data['ssh_user'] ?? $defaultUser);
+	if (isset($data['ssh_user']) && !isSafeSshUser($sshUser)) { echo err('Invalid ssh_user'); break; }
 	$sshPass = ''; $sshPort = intval($data['ssh_port'] ?? 22) ?: 22;
 	if ($isTN || $isOMV || $isPC) {
 		try {
@@ -1108,8 +1155,7 @@ case 'check_ssh_key':
 			foreach ($st->fetchAll() as $r) $cfg[$r['key']] = wlDecrypt($r['value']);
 		} catch (Throwable) { $cfg = []; }
 		if (!isset($data['ssh_user'])) {
-			$sshUser = $cfg["srv_{$srvId}_ssh_user"] ?? $defaultUser;
-			if (!$sshUser) $sshUser = $defaultUser;
+			$sshUser = sshUserOrDefault($cfg["srv_{$srvId}_ssh_user"] ?? '', $defaultUser);
 		}
 		if (!isset($data['ssh_port'])) $sshPort = intval($cfg["srv_{$srvId}_ssh_port"] ?? 22) ?: 22;
 		$sshPass = $cfg["srv_{$srvId}_ssh_pass"] ?? '';
@@ -1236,6 +1282,10 @@ case 'generate_idle_script':
 		$basePath   = rtrim(dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/WakeLab/php/api.php')), '/');
 		$wakelabUrl = "{$proto}://{$httpHost}{$basePath}";
 	}
+	// Defensa en profundidad: aunque $wakelabUrl venga del fallback por Host
+	// header (no de isSafeBaseUrl), que no pueda romper las comillas del script
+	// bash que corre como root.
+	$safeWakelabUrl = escapeshellarg($wakelabUrl);
 
 	$script = <<<BASH
 #!/bin/bash
@@ -1253,7 +1303,7 @@ case 'generate_idle_script':
 # ================================================================
 
 # ── Local config (only hardcoded part) ──────────────────────────
-WAKELAB_URL="{$wakelabUrl}"
+WAKELAB_URL={$safeWakelabUrl}
 WL_HOST="{$hn}"
 WL_TOKEN="{$_secret}"
 STATE_FILE="/tmp/wakelab_idle_{$hn}"   # accumulates seconds of inactivity
@@ -1939,7 +1989,7 @@ case 'server_action':
 		if (!isSafeHost($ip)) { releaseLock($pdo, $srvId); echo err('Invalid IP/hostname'); break; }
 		// TrueNAS: try SSH with password first, then WebSocket
 		if (($srv['hypervisor_type'] ?? '') === 'truenas') {
-			$sshUser = getSetting($pdo, "srv_{$srvId}_ssh_user", '');
+			$sshUser = sshUserOrDefault(getSetting($pdo, "srv_{$srvId}_ssh_user", ''), '');
 			$sshPass = getSetting($pdo, "srv_{$srvId}_ssh_pass", '');
 			$sshDone = false;
 
@@ -1998,7 +2048,7 @@ case 'server_action':
 
 		} elseif (($srv['hypervisor_type'] ?? '') === 'omv') {
 			// OMV — priority: SSH with saved credentials → Proxmox API (if VM) → OMV RPC
-			$sshUser = getSetting($pdo, "srv_{$srvId}_ssh_user", '');
+			$sshUser = sshUserOrDefault(getSetting($pdo, "srv_{$srvId}_ssh_user", ''), '');
 			$sshPass = getSetting($pdo, "srv_{$srvId}_ssh_pass", '');
 			$sshPort = intval(getSetting($pdo, "srv_{$srvId}_ssh_port", '22')) ?: 22;
 			$isOk    = false;
@@ -2077,7 +2127,7 @@ case 'server_action':
 		} elseif (($srv['hypervisor_type'] ?? '') === 'windows') {
 			// Windows — SSH → PowerShell shutdown command
 			require_once __DIR__ . '/pc.php';
-			$sshUser = getSetting($pdo, "srv_{$srvId}_ssh_user", 'Administrator') ?: 'Administrator';
+			$sshUser = sshUserOrDefault(getSetting($pdo, "srv_{$srvId}_ssh_user", 'Administrator'), 'Administrator');
 			$sshPass = getSetting($pdo, "srv_{$srvId}_ssh_pass", '');
 			$sshPort = intval(getSetting($pdo, "srv_{$srvId}_ssh_port", '22')) ?: 22;
 			$pc = new PCClient($ip, $sshPort, 'windows', $sshUser, $sshPass);
@@ -2094,7 +2144,7 @@ case 'server_action':
 		} elseif (($srv['hypervisor_type'] ?? '') === 'linux') {
 			// Linux PC — SSH with configurable credentials (user + password or key)
 			require_once __DIR__ . '/pc.php';
-			$sshUser = getSetting($pdo, "srv_{$srvId}_ssh_user", 'root') ?: 'root';
+			$sshUser = sshUserOrDefault(getSetting($pdo, "srv_{$srvId}_ssh_user", 'root'), 'root');
 			$sshPass = getSetting($pdo, "srv_{$srvId}_ssh_pass", '');
 			$sshPort = intval(getSetting($pdo, "srv_{$srvId}_ssh_port", '22')) ?: 22;
 			$pc = new PCClient($ip, $sshPort, 'linux', $sshUser, $sshPass);
@@ -2156,6 +2206,8 @@ case 'add_server': {
 	if ($_ip !== '' && !filter_var($_ip, FILTER_VALIDATE_IP) && !isSafeHost($_ip)) { echo err('Invalid IP'); break; }
 	if (!in_array($_ht, ['pve','pbs','truenas','omv','generic','windows','linux'])) { echo err('Invalid hypervisor type'); break; }
 	if ($_mac !== '' && !preg_match('/^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$/', $_mac)) { echo err('Invalid MAC address'); break; }
+	$_pcSshUser = trim($data['pc_ssh_user'] ?? '');
+	if ($_pcSshUser !== '' && !isSafeSshUser($_pcSshUser)) { echo err('Invalid pc_ssh_user'); break; }
 	$depOn = (!empty($data['depends_on_server_id'])) ? intval($data['depends_on_server_id']) : null;
 	$pdo->prepare("INSERT INTO servers (hostname,ip,port,mac,role,hypervisor_type,notes,url,api_enabled,proxmox_server_id,proxmox_vmid,depends_on_server_id)
 				   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
@@ -2180,7 +2232,6 @@ case 'add_server': {
 	$pcSshPushed = null;
 	if ($_ht === 'windows' || $_ht === 'linux' || $_ht === 'generic') {
 		$setSsh = $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`");
-		$_pcSshUser = trim($data['pc_ssh_user'] ?? '');
 		$_pcSshPass = $data['pc_ssh_pass'] ?? '';
 		if ($_pcSshUser) $setSsh->execute(["srv_{$newId}_ssh_user", $_pcSshUser]);
 		if ($_pcSshPass) $setSsh->execute(["srv_{$newId}_ssh_pass", wlEncrypt($_pcSshPass)]);
@@ -2814,8 +2865,7 @@ case 'clean_idle_host':
 			$sshCfg = [];
 			foreach ($stSSH->fetchAll() as $r) $sshCfg[$r['key']] = wlDecrypt($r['value']);
 		} catch (Throwable) { $sshCfg = []; }
-		$sshUser = $sshCfg["srv_{$srvId}_ssh_user"] ?? 'root';
-		if (!$sshUser) $sshUser = 'root';
+		$sshUser = sshUserOrDefault($sshCfg["srv_{$srvId}_ssh_user"] ?? '', 'root');
 		$sshPass = $sshCfg["srv_{$srvId}_ssh_pass"] ?? '';
 		$sshPort = intval($sshCfg["srv_{$srvId}_ssh_port"] ?? 22) ?: 22;
 	}
@@ -2838,6 +2888,7 @@ case 'clean_idle_host':
 	$chkMinD = max(1, intval(intval($idlD['check_interval_sec'] ?? 300) / 60));
 	if (!trim((string)shell_exec('which ssh 2>/dev/null'))) { echo err('ssh not available on the web server'); break; }
 	if (!isSafeHost($ip)) { echo err('Invalid IP'); break; }
+	if (!isSafePath($remotePath)) { echo err('Invalid remote path'); break; }
 	$hasSshpass  = (bool)trim((string)shell_exec('which sshpass 2>/dev/null'));
 	$usePassword = ($isTN || $isOMV) && $sshPass !== '';
 	if ($usePassword && !$hasSshpass) { echo err('sshpass not available — configure an SSH key in the container'); break; }
@@ -3469,10 +3520,11 @@ case 'mark_ssh_key_ok':
 case 'authorize_ssh_key':
 	$srvId   = intval($data['server_id'] ?? 0);
 	$onePass = trim($data['one_time_pass'] ?? '');
-	$sshUser = trim($data['ssh_user'] ?? 'root');
+	$sshUser = trim($data['ssh_user'] ?? 'root') ?: 'root';
 	$sshPort = intval($data['ssh_port'] ?? 22) ?: 22;
 
 	if (!$srvId) { echo err('server_id required'); break; }
+	if (!isSafeSshUser($sshUser)) { echo err('Invalid ssh_user'); break; }
 
 	$srvR = $pdo->prepare("SELECT * FROM servers WHERE id=?");
 	$srvR->execute([$srvId]);
@@ -3920,7 +3972,7 @@ case 'wake_proxy_status':
 					);
 					$cStmt->execute();
 					$creds   = array_map('wlDecrypt', array_column($cStmt->fetchAll(), 'value', 'key'));
-					$sshUser = $creds["srv_{$srvId}_ssh_user"] ?? 'root';
+					$sshUser = sshUserOrDefault($creds["srv_{$srvId}_ssh_user"] ?? '', 'root');
 					$sshPass = $creds["srv_{$srvId}_ssh_pass"] ?? '';
 					$sshPort = intval($creds["srv_{$srvId}_ssh_port"] ?? 22) ?: 22;
 					$dockerCmd = $vmid
@@ -4194,6 +4246,15 @@ case 'import_config': {
 
 		// Idle config
 		if (!empty($importData['idle_config'])) {
+			// remote_path termina sin escapar en los comandos ssh de debug/limpieza
+			// (get_idle_log, debug_idle_cron, clean_idle_host) — mismo motivo que
+			// hostname/ip arriba.
+			foreach ($importData['idle_config'] as $r) {
+				$rp = (string)($r['remote_path'] ?? '/usr/local/bin/idle-shutdown.sh');
+				if ($rp !== '' && !isSafePath($rp)) {
+					throw new RuntimeException("Invalid remote_path in import: " . $rp);
+				}
+			}
 			$pdo->exec("DELETE FROM idle_config");
 			$ins = $pdo->prepare("INSERT INTO idle_config (server_id,idle_limit_sec,check_interval_sec,detectors_json,detector_params_json,remote_path,active) VALUES (?,?,?,?,?,?,?)");
 			foreach ($importData['idle_config'] as $r) {
@@ -4241,8 +4302,11 @@ case 'import_config': {
 
 		// Settings — re-encrypt secrets with this server's WAKELAB_SECRET
 		if (!empty($importData['settings'])) {
-			// Preserve keys from the current server that must not be overwritten
-			$preserve = ['wakelab_secret','kiosk_token'];
+			// Preserve keys from the current server that must not be overwritten —
+			// wakelab_base_url es específica de esta instalación: importarla desde
+			// otro backup podría mandar los links de reset de contraseña a un
+			// dominio equivocado (o controlado por quien armó el backup).
+			$preserve = ['wakelab_secret','kiosk_token','wakelab_base_url'];
 			$existingPreserve = [];
 			foreach ($preserve as $pk) {
 				$r = $pdo->prepare("SELECT `value` FROM settings WHERE `key`=?"); $r->execute([$pk]);
@@ -4253,6 +4317,19 @@ case 'import_config': {
 			$ins = $pdo->prepare("INSERT INTO settings (`key`,`value`) VALUES (?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`");
 			foreach ($importData['settings'] as $s) {
 				if (in_array($s['key'], array_keys($existingPreserve))) continue;
+				// srv_<id>_ssh_user / ssh_default_user llegan sin escapar al argumento
+				// del target de ssh
+				if ((preg_match('/^srv_\d+_ssh_user$/', $s['key']) || $s['key'] === 'ssh_default_user')
+					&& ($s['value'] ?? '') !== '' && !isSafeSshUser((string)$s['value'])) {
+					throw new RuntimeException("Invalid ssh_user in import: " . $s['key']);
+				}
+				// wakelab_base_url ya se preserva arriba cuando hay un valor existente;
+				// esto cubre el caso de instalación nueva (sin valor previo) importando
+				// un backup — el fix original solo validaba en update_setting.
+				if ($s['key'] === 'wakelab_base_url' && ($s['value'] ?? '') !== ''
+					&& !isSafeBaseUrl((string)$s['value'])) {
+					throw new RuntimeException("Invalid wakelab_base_url in import");
+				}
 				$val = $s['value'] ?? '';
 				// Detect if it was a secret (SSH pass, api key) — re-encrypt
 				$secretKeys = ['_ssh_pass','ai_api_key','_token_secret'];
