@@ -2032,7 +2032,7 @@ $npmWpToken  = $_wpTokenRow ?: '';
                     </div>
                 </div>
                 <div class="d-flex gap-2">
-                    <button class="btn btn-outline-secondary btn-sm" onclick="sidebarNav(document.getElementById('sb-push'),'htab-push');setTimeout(()=>{settingsSwitch('sistema');sysSwitch('wakeproxy')},150)" title="Wake Proxy settings">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="sidebarNav(document.getElementById('sb-push'),'htab-push');setTimeout(()=>{settingsSwitch('wakeproxy')},150)" title="Wake Proxy settings">
                         <i class="bi bi-gear"></i>
                     </button>
                     <button class="btn btn-outline-success btn-sm" onclick="openWakeProxyModal()">
@@ -2043,8 +2043,8 @@ $npmWpToken  = $_wpTokenRow ?: '';
 
             <?php if (empty($wake_proxies)): ?>
             <!-- Empty state -->
-            <div class="ob-empty-wrap" style="max-width:560px;margin:40px auto;text-align:center">
-                <div class="ob-icon-wrap" style="width:64px;height:64px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:28px">
+            <div class="ob-empty-wrap">
+                <div class="ob-icon-wrap">
                     <i class="bi bi-lightning-charge-fill" style="color:var(--amber)"></i>
                 </div>
                 <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px"><?= t('Boot-on-demand') ?></div>
@@ -2102,8 +2102,8 @@ $npmWpToken  = $_wpTokenRow ?: '';
                         <tr id="wp-row-<?= $wp['id'] ?>">
                             <td data-order="0"><span class="badge bg-secondary" id="wp-status-<?= $wp['id'] ?>">—</span></td>
                             <td class="fw-medium"><?= htmlspecialchars($wp['name']) ?></td>
-                            <td><?php if ($wpDomain): ?><a href="https://<?= $wpDomain ?>" target="_blank" rel="noopener" style="font-family:monospace;font-size:.82rem"><?= $wpDomain ?></a><?php else: ?><span style="color:var(--text-dim)">—</span><?php endif; ?></td>
-                            <td><span style="font-family:monospace;font-size:.82rem"><?= htmlspecialchars($wp['dest_protocol'].'://'.$wp['dest_ip'].':'.$wp['dest_port']) ?></span></td>
+                            <td><?php if ($wpDomain): ?><a href="https://<?= $wpDomain ?>" target="_blank" rel="noopener" class="font-mono" style="font-size:.82rem"><?= $wpDomain ?></a><?php else: ?><span style="color:var(--text-dim)">—</span><?php endif; ?></td>
+                            <td><span class="font-mono" style="font-size:.82rem"><?= htmlspecialchars($wp['dest_protocol'].'://'.$wp['dest_ip'].':'.$wp['dest_port']) ?></span></td>
                             <td><?php if ($wpSrvId): ?><a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-<?= $wpSrvId ?>'),'htab-srv-<?= $wpSrvId ?>')" style="color:var(--blue)"><?= $wpSrvHn ?></a><?php else: ?><?= $wpSrvHn ?><?php endif; ?><?= $wpGuest ?></td>
                             <td><span class="wp-layer-badge" style="color:<?= $layerColor ?>"><?= $layerLabel ?></span></td>
                             <td>
@@ -2357,8 +2357,8 @@ location /_wl/ {
             </div>
 
             <!-- Empty state -->
-            <div id="smb-empty-state" class="ob-empty-wrap" style="<?= empty($smb_shares) ? '' : 'display:none;' ?>max-width:560px;margin:40px auto;text-align:center">
-                <div class="ob-icon-wrap" style="width:64px;height:64px;border-radius:18px;background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 20px;font-size:28px">
+            <div id="smb-empty-state" class="ob-empty-wrap" style="<?= empty($smb_shares) ? '' : 'display:none' ?>">
+                <div class="ob-icon-wrap">
                     <i class="bi bi-folder-symlink-fill" style="color:var(--blue)"></i>
                 </div>
                 <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:8px"><?= t('Wake a server from its share') ?></div>
@@ -2426,7 +2426,7 @@ location /_wl/ {
                         <tbody id="smb-tbody">
                         <?php foreach ($smb_shares as $sh): ?>
                         <tr id="smb-row-<?= $sh['id'] ?>">
-                            <td class="fw-medium" style="font-family:monospace">\\<span class="smb-ip-display"><?= htmlspecialchars($wlLanIp ?: '—') ?></span>\<?= htmlspecialchars($sh['share_name']) ?></td>
+                            <td class="fw-medium font-mono">\\<span class="smb-ip-display"><?= htmlspecialchars($wlLanIp ?: '—') ?></span>\<?= htmlspecialchars($sh['share_name']) ?></td>
                             <td><a href="#" onclick="event.preventDefault();sidebarNav(document.getElementById('sb-srv-<?= $sh['server_id'] ?>'),'htab-srv-<?= $sh['server_id'] ?>')" style="color:var(--blue)"><?= htmlspecialchars($sh['srv_hostname']) ?></a></td>
                             <td>
                                 <?php if ($sh['os_windows']): ?><i class="bi bi-microsoft me-2" title="Windows (.bat)"></i><?php endif; ?>
@@ -3594,8 +3594,7 @@ location /_wl/ {
 
                             <div id="wp-ranges-section" style="margin:8px 0 12px;display:none">
                                 <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block"><?= t('Allowed IP ranges (CIDR, comma-separated)') ?></label>
-                                <textarea class="form-control form-control-sm" id="wp-allowed-ranges" rows="2"
-                                          style="font-family:monospace;font-size:12px"
+                                <textarea class="form-control form-control-sm font-mono" id="wp-allowed-ranges" rows="2"
                                           placeholder="192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12"
                                           onchange="saveWpSetting('wp_allowed_ranges', this.value.trim())"></textarea>
                             </div>
@@ -3616,16 +3615,14 @@ location /_wl/ {
 
                             <div id="wp-ua-section" style="margin:8px 0 12px;display:none">
                                 <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block"><?= t('Additional blocked User-Agents (one per line, partial match)') ?></label>
-                                <textarea class="form-control form-control-sm" id="wp-blocked-ua" rows="3"
-                                          style="font-family:monospace;font-size:12px"
+                                <textarea class="form-control form-control-sm font-mono" id="wp-blocked-ua" rows="3"
                                           placeholder="myspecialbot&#10;custom-scanner"
                                           onchange="saveWpSetting('wp_blocked_ua', this.value.trim())"></textarea>
                             </div>
 
                             <div style="margin-top:8px">
                                 <label style="font-size:11px;color:var(--text-dim);margin-bottom:4px;display:block">Blocked IPs / ranges (CIDR, comma-separated) — always blocked regardless of other rules</label>
-                                <textarea class="form-control form-control-sm" id="wp-blocked-ips" rows="2"
-                                          style="font-family:monospace;font-size:12px"
+                                <textarea class="form-control form-control-sm font-mono" id="wp-blocked-ips" rows="2"
                                           placeholder="1.2.3.4, 5.6.7.0/24"
                                           onchange="saveWpSetting('wp_blocked_ips', this.value.trim())"></textarea>
                             </div>
@@ -3885,7 +3882,7 @@ location /_wl/ {
                                         <span style="color:var(--text-dim);font-weight:600;white-space:nowrap"><?= t('PVE Host') ?></span>
                                         <span style="color:var(--text)"><?= htmlspecialchars($savedPveHostname ?: 'srv-mini') ?> <span style="color:var(--text-dim)">· LXC <?= htmlspecialchars($savedVmid) ?></span></span>
                                         <span style="color:var(--text-dim);font-weight:600">UPS</span>
-                                        <span style="color:var(--text);font-family:monospace"><?= htmlspecialchars($savedUps) ?></span>
+                                        <span class="font-mono" style="color:var(--text)"><?= htmlspecialchars($savedUps) ?></span>
                                     </div>
                                     <div id="nut-test-result" style="display:none;font-size:12px;padding:8px 12px;border-radius:var(--radius);margin-bottom:12px;border:1px solid var(--border)"></div>
                                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -4024,8 +4021,8 @@ location /_wl/ {
                                     <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px"><?= t('Authentication token') ?></div>
                                     <div style="background:var(--bg-deep);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;align-items:center;gap:10px">
                                         <i class="bi bi-shield-lock-fill" style="color:var(--amber);font-size:15px;flex-shrink:0"></i>
-                                        <input type="text" id="ups-webhook-token"
-                                            style="flex:1;background:none;border:none;outline:none;font-family:monospace;font-size:.75rem;color:var(--text);min-width:0"
+                                        <input type="text" id="ups-webhook-token" class="font-mono"
+                                            style="flex:1;background:none;border:none;outline:none;font-size:.75rem;color:var(--text);min-width:0"
                                             value="<?= htmlspecialchars($upsToken) ?>"
                                             placeholder="(no token — generate one)"
                                             oninput="upsTokenInput(this.value)">

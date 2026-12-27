@@ -385,7 +385,10 @@ function loadLogs(reset = true, silent = false) {
         if (reset) {
             el.innerHTML = rows.length
                 ? rows.map(_renderLogRow).join('')
-                : '<div class="log-empty"><i class="bi bi-journal-x"></i><span>no events</span></div>';
+                : '<div class="ob-empty-wrap" style="margin:24px auto">'
+                    + '<div class="ob-icon-wrap"><i class="bi bi-journal-x" style="color:var(--text-dim)"></i></div>'
+                    + '<div style="font-size:13px;color:var(--text-muted)">' + t('No events yet') + '</div>'
+                  + '</div>';
         } else {
             // quitar botón "cargar más" viejo si existe
             el.querySelector('.log-load-more')?.remove();

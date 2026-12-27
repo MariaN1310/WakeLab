@@ -1542,7 +1542,12 @@ function initHdbDT() {
     _hdbDT = $('#hdb-table').DataTable({
         language: Object.assign({}, _DT_SHARED_LANG, {
             searchPlaceholder: t('Search host, IP, MAC...'),
-            emptyTable:        t('No registered hosts.'),
+            emptyTable:        '<div class="ob-empty-wrap">'
+                + '<div class="ob-icon-wrap"><i class="bi bi-database" style="color:var(--blue)"></i></div>'
+                + '<div style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px">' + t('No registered hosts yet') + '</div>'
+                + '<div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">' + t('Add a server to start monitoring and waking it from here.') + '</div>'
+                + '<button class="btn btn-success btn-sm" onclick="openAddModal()">+ ' + t('add') + '</button>'
+                + '</div>',
         }),
         pageLength: 25,
         order:      [[0, 'desc'], [1, 'asc']],

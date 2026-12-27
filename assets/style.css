@@ -1591,6 +1591,15 @@ body.app-compact .log-line .log-srv    { padding-top: 4px; padding-bottom: 4px; 
 
 /* ── ONBOARDING EMPTY STATE (#39) ───────────────────────────── */
 /* ── ONBOARDING WIZARD ──────────────────────────────────────────── */
+/* Empty state (compartido entre Wake Proxy, SMB, Hosts DB, Logs) */
+.ob-empty-wrap { max-width: 560px; margin: 40px auto; text-align: center; }
+.ob-icon-wrap {
+    width: 64px; height: 64px; border-radius: var(--radius-lg);
+    background: var(--bg-card); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 20px; font-size: 28px;
+}
+
 .ob-overlay {
     position: relative; width: 100%;
     min-height: calc(100vh - 140px);

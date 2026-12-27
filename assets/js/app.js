@@ -1553,12 +1553,6 @@ function fmtTimestamp(ts) {
     } catch { return ts; }
 }
 
-// ── SISTEMA SUB-SWITCH (kept for compatibility, no-op now) ───────────────────
-
-function sysSwitch(sub) {
-    // sub-tabs removed — System content is now flat; kept for compatibility
-}
-
 // ── SETTINGS TOP-LEVEL SWITCH ────────────────────────────────────────────────
 
 function settingsSwitch(tab) {
