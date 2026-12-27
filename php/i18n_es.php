@@ -399,6 +399,7 @@ return [
 	'Live monitoring' => 'Monitoreo en vivo',
 	'Logs' => 'Logs',
 	'MAC address' => 'Dirección MAC',
+	'Mail' => 'Correo',
 	'Managed by UPS' => 'Gestionado por UPS',
 	'Manual' => 'Manual',
 	'Max retries' => 'Reintentos máximos',
@@ -630,7 +631,7 @@ return [
 	'— service directly on host —' => '— servicio directo en el host —',
 
 	// ── index.php: panel Settings → Sistema ─────────────────────────
-	'Admin' => 'Administrador',
+	'Admin' => 'Administración',
 	'Auto-collapse VMs' => 'Colapsar VMs automáticamente',
 	'Backup / Restore' => 'Backup / Restaurar',
 	'Base URL' => 'URL base',

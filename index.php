@@ -2923,7 +2923,7 @@ location /_wl/ {
                         <div id="email-smtp-status-banner" style="display:flex;align-items:center;gap:10px;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;border:1px solid var(--border-sub);background:var(--bg-deep)">
                             <i class="bi bi-circle-fill" id="email-smtp-status-dot" style="font-size:8px;color:var(--text-dim)"></i>
                             <span id="email-smtp-status-txt" style="color:var(--text-muted)">Checking SMTP…</span>
-                            <a href="#" onclick="settingsSwitch('cuenta');return false;" style="margin-left:auto;font-size:11px;color:var(--blue);text-decoration:none">
+                            <a href="#" onclick="settingsSwitch('sistema');return false;" style="margin-left:auto;font-size:11px;color:var(--blue);text-decoration:none">
                                 <i class="bi bi-gear me-1"></i>Configure SMTP
                             </a>
                         </div>
@@ -3378,6 +3378,74 @@ location /_wl/ {
 
                     <!-- Wake Proxy settings are in sp-panel-wakeproxy (top-level tab) -->
 
+                    <!-- Mail -->
+                    <div class="sys-sep"><span class="sys-sep-label"><?= t('Mail') ?></span><span class="sys-sep-line"></span></div>
+                    <div id="sys-panel-mail">
+                        <!-- SMTP -->
+                        <div class="card mb-3">
+                            <div class="card-body">
+                                <div class="d-flex align-items-start justify-content-between mb-1">
+                                    <div class="sec-label"><?= t('SMTP Configuration') ?></div>
+                                    <span style="font-size:11px;color:var(--text-dim)"><?= t('Used for alerts and password recovery') ?></span>
+                                </div>
+                                <div style="display:flex;align-items:flex-start;gap:10px;background:color-mix(in srgb,var(--amber) 10%,transparent);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent);border-radius:8px;padding:10px 14px;margin:10px 0 16px;font-size:12px;color:var(--text-muted)">
+                                    <i class="bi bi-exclamation-triangle-fill mt-1" style="color:var(--amber);flex-shrink:0"></i>
+                                    <span>Without SMTP configured you cannot recover the password by email — you would have to do it from the terminal.</span>
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-12 col-md-5">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-hdd-network me-1"></i><?= t('SMTP server') ?></label>
+                                        <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-host" placeholder="smtp.gmail.com"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)">Port</label>
+                                        <input type="number" class="form-control form-control-sm font-mono" id="email-smtp-port" value="587" min="1" max="65535"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-shield-lock me-1"></i><?= t('Encryption') ?></label>
+                                        <select class="form-select form-select-sm" id="email-smtp-secure"
+                                                onchange="_debounce('email', saveEmailSettings, 0)">
+                                            <option value="tls">STARTTLS (587)</option>
+                                            <option value="ssl">SSL/TLS (465)</option>
+                                            <option value="none"><?= t('No encryption (25)') ?></option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i><?= t('SMTP user') ?></label>
+                                        <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-user" placeholder="user@gmail.com"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i><?= t('Password / App password') ?></label>
+                                        <input type="password" class="form-control form-control-sm font-mono" id="email-smtp-pass" placeholder="••••••••"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                    <div class="col-12 col-md-7">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-envelope me-1"></i><?= t('Sender (from)') ?></label>
+                                        <input type="text" class="form-control form-control-sm font-mono" id="email-from" placeholder="wakelab@tudominio.com"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                    <div class="col-12 col-md-5">
+                                        <label class="form-label" style="font-size:12px;color:var(--text-muted)">Name</label>
+                                        <input type="text" class="form-control form-control-sm" id="email-from-name" value="WakeLab"
+                                               oninput="_debounce('email', saveEmailSettings)">
+                                    </div>
+                                </div>
+                                <div class="info-box mt-2 mb-3" style="font-size:11px">
+                                    <i class="bi bi-google me-1"></i>
+                                    <strong><?= t('Gmail:') ?></strong> enable <em><?= t('App passwords') ?></em> (Account → Security → 2-step verification).
+                                </div>
+                                <div class="d-flex justify-content-end gap-2 pt-2" style="border-top:1px solid var(--border-sub)">
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="testEmail()">
+                                        <i class="bi bi-send me-1"></i>Test
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div><!-- /#sys-panel-mail -->
+
                     <!-- Admin -->
                     <div class="sys-sep"><span class="sys-sep-label"><?= t('Admin') ?></span><span class="sys-sep-line"></span></div>
                     <div id="sys-panel-admin">
@@ -3704,70 +3772,6 @@ location /_wl/ {
                         <button class="btn btn-sm btn-outline-primary" onclick="saveUser(this)">
                             <i class="bi bi-floppy me-1"></i>Save changes
                         </button>
-                    </div>
-
-                    <!-- SMTP -->
-                    <div class="card mt-3">
-                        <div class="card-body">
-                            <div class="d-flex align-items-start justify-content-between mb-1">
-                                <div class="sec-label"><?= t('SMTP Configuration') ?></div>
-                                <span style="font-size:11px;color:var(--text-dim)"><?= t('Used for alerts and password recovery') ?></span>
-                            </div>
-                            <div style="display:flex;align-items:flex-start;gap:10px;background:color-mix(in srgb,var(--amber) 10%,transparent);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent);border-radius:8px;padding:10px 14px;margin:10px 0 16px;font-size:12px;color:var(--text-muted)">
-                                <i class="bi bi-exclamation-triangle-fill mt-1" style="color:var(--amber);flex-shrink:0"></i>
-                                <span>Without SMTP configured you cannot recover the password by email — you would have to do it from the terminal.</span>
-                            </div>
-                            <div class="row g-2 mb-2">
-                                <div class="col-12 col-md-5">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-hdd-network me-1"></i><?= t('SMTP server') ?></label>
-                                    <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-host" placeholder="smtp.gmail.com"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)">Port</label>
-                                    <input type="number" class="form-control form-control-sm font-mono" id="email-smtp-port" value="587" min="1" max="65535"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                                <div class="col-6 col-md-4">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-shield-lock me-1"></i><?= t('Encryption') ?></label>
-                                    <select class="form-select form-select-sm" id="email-smtp-secure"
-                                            onchange="_debounce('email', saveEmailSettings, 0)">
-                                        <option value="tls">STARTTLS (587)</option>
-                                        <option value="ssl">SSL/TLS (465)</option>
-                                        <option value="none"><?= t('No encryption (25)') ?></option>
-                                    </select>
-                                </div>
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-person me-1"></i><?= t('SMTP user') ?></label>
-                                    <input type="text" class="form-control form-control-sm font-mono" id="email-smtp-user" placeholder="user@gmail.com"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-lock me-1"></i><?= t('Password / App password') ?></label>
-                                    <input type="password" class="form-control form-control-sm font-mono" id="email-smtp-pass" placeholder="••••••••"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                                <div class="col-12 col-md-7">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)"><i class="bi bi-envelope me-1"></i><?= t('Sender (from)') ?></label>
-                                    <input type="text" class="form-control form-control-sm font-mono" id="email-from" placeholder="wakelab@tudominio.com"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                                <div class="col-12 col-md-5">
-                                    <label class="form-label" style="font-size:12px;color:var(--text-muted)">Name</label>
-                                    <input type="text" class="form-control form-control-sm" id="email-from-name" value="WakeLab"
-                                           oninput="_debounce('email', saveEmailSettings)">
-                                </div>
-                            </div>
-                            <div class="info-box mt-2 mb-3" style="font-size:11px">
-                                <i class="bi bi-google me-1"></i>
-                                <strong><?= t('Gmail:') ?></strong> enable <em><?= t('App passwords') ?></em> (Account → Security → 2-step verification).
-                            </div>
-                            <div class="d-flex justify-content-end gap-2 pt-2" style="border-top:1px solid var(--border-sub)">
-                                <button class="btn btn-sm btn-outline-secondary" onclick="testEmail()">
-                                    <i class="bi bi-send me-1"></i>Test
-                                </button>
-                            </div>
-                        </div>
                     </div>
                 </div>
 
