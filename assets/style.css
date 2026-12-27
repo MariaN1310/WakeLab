@@ -26,6 +26,16 @@
     --radius-lg: 14px;
     --shadow-glow-green: 0 0 8px rgba(63,185,80,.25);
     --shadow-glow-blue:  0 0 8px rgba(88,166,255,.2);
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,.3);
+    --shadow-md: 0 4px 16px rgba(0,0,0,.35);
+    --shadow-lg: 0 20px 60px rgba(0,0,0,.5);
+    --border-hover: #484f58;
 }
 html { overflow-x: hidden; }
 body {
@@ -48,23 +58,6 @@ body {
     border-radius: var(--radius-lg);
 }
 
-/* Nav tabs */
-.nav-tabs { border-color: var(--border-sub); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.nav-tabs::-webkit-scrollbar { display: none; }
-.nav-tabs .nav-link {
-    color: var(--text-muted);
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 10px 16px;
-    margin-bottom: -1px;
-    white-space: nowrap;
-    transition: color .15s, border-color .15s;
-}
-.nav-tabs .nav-link:hover { color: var(--text); background: none; border-color: transparent; }
-.nav-tabs .nav-link.active { color: var(--blue); background: none; border-bottom-color: var(--blue); }
 .tab-pane { animation: fadeIn .2s ease; }
 
 /* Accordion */
@@ -656,6 +649,7 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
     --red-bdr:   #ff818266;
     --amber-bg:  #fff8c5;
     --amber-bdr: #d4a72c;
+    --border-hover: #8c959f;
 }
 :root.light body { background: var(--bg); }
 :root.light .topbar { background: rgba(246,248,250,.95); }
